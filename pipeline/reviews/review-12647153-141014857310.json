@@ -1,0 +1,32 @@
+{
+ "schemaVersion": 2,
+ "source": "docta-viewer",
+ "exported": "2026-10-19T14:10:14.857310Z",
+ "reviewId": "141014857310",
+ "docId": 12647153,
+ "reviewer": "BD",
+ "pages": {
+  "1": {
+   "status": null,
+   "date": "2026-10-19",
+   "lines": [
+    {
+     "id": "v4",
+     "original": "Arnolden inngeantwortet ist ingegen-",
+     "corrected": "Arnolden ynngeantwurt ist ingegen-"
+    },
+    {
+     "id": "v5",
+     "original": "wurtigkait her Degn fuchs von fuchsperg",
+     "corrected": "wurtigkait her Degen Fuchs von Fuchsperg"
+    },
+    {
+     "id": "v6",
+     "original": "Pauls Liechtenstainer Ruprechts",
+     "corrected": "Pauls Liechtensteiners Ruprechten"
+    }
+   ]
+  }
+ },
+ "effort": null
+}
