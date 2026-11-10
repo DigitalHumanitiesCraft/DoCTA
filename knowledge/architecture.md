@@ -10,7 +10,7 @@ status: complete
 language: en
 version: "1.0"
 created: 2026-02-18
-updated: 2026-10-20
+updated: 2026-11-10
 authors: [Christopher Pollin]
 generated-with: Claude Code (Claude Fable 5)
 template:
@@ -83,7 +83,7 @@ The pins lag behind upstream. That is deliberate. The versions are frozen since 
 | `benchmark.html` | Results of the versioned prompt benchmark, read from `data/benchmark/` |
 | `about.html` | About the project, data sources, imprint |
 
-Navigation is generated centrally in `js/app.js`, so a page added to the site is registered in one place. The operator decided on 2026-10-20 that every page, the guide included, is English. Source text and quoted source wording stay as they are. The German data vocabulary stays German in the data, and `vocabLabel` in `js/utils.js` maps it to English labels for display. `js/strings.js` holds the wording that is itself a requirement, the provenance statements and the draft badge, and the browser tests import it so that they assert the shipped wording. On static hosting the viewer shows a persistent read-only hint (`#readonly-hint`) linking to `guide.html#launch`. The knowledge base itself has no page on the site since 28.08.2026; it lives as Markdown under `docs/knowledge/` and addresses agents and repository readers, while the About page links to it on GitHub.
+Navigation is generated centrally in `js/app.js`, so a page added to the site is registered in one place. The operator decided on 2026-10-20 that every page, the guide included, is English. Source text and quoted source wording stay as they are. The German data vocabulary stays German in the data, and `vocabLabel` in `js/utils.js` maps it to English labels for display. `js/strings.js` holds the wording that is itself a requirement, the provenance statements and the draft badge, and the browser tests import it so that they assert the shipped wording. On static hosting the viewer shows a persistent read-only hint (`#readonly-hint`) linking to `guide.html#launch`. The knowledge base itself has no page on the site since 28.08.2026; it lives as Markdown under `knowledge/` at the repository root, outside the published `docs/` tree and addresses agents and repository readers, while the About page links to it on GitHub.
 
 `js/sources.js` controls source selection. The shared `js/source-images.js` validates the recorded collection URL and constructs only its known first-page image. The viewer chooses this read-only path for explicitly image-only documents before contacting the local document API. Errors for documents known to carry transcription remain errors. A collection page total never generates fictitious image pages, and text editing controls stay unavailable for image-only documents.
 

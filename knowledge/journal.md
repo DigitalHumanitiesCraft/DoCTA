@@ -10,7 +10,7 @@ status: active
 language: en
 version: "1.0"
 created: 2026-02-18
-updated: 2026-10-27
+updated: 2026-11-10
 authors: [Christopher Pollin]
 generated-with: Claude Code (Claude Fable 5, Claude Opus 5.5)
 template:
@@ -26,6 +26,12 @@ related: [INDEX, project, specification, handoff]
 ## Entries
 
 Newest first. Each entry records one transition with its type (integrated, rejected, corrected, compacted), source, target and result. Figures inside an entry are the measurement of its date, not a current value; a later entry names any decision it supersedes.
+
+### 2026-11-10 corrected: knowledge base moved out of the published tree
+
+- Source: the operator's publication rule, under which a Pages deployment serves only content meant for readers and never the knowledge folder; the public site served every document under `/DoCTA/knowledge/`.
+- Target: `docs/knowledge/` moved to `knowledge/` with `git mv`; references in `CLAUDE.md`, `README.md`, `pipeline/`, `scripts/`, `evaluation/benchmark/README.md`, `tests/` and the GitHub links on About and benchmark.
+- Result: Pages still serves `docs/` on `main`, now without the knowledge base. Relative links from the knowledge documents to the guide point at `../docs/guide.html`. The site's pages, data and wording are unchanged.
 
 ### 2026-10-27 corrected: review status wording in the TEI change note
 

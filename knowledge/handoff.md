@@ -28,7 +28,7 @@ Internal working version 0.2.0 integrates source annotation into the reading int
 - The readiness review covers register rebuilds concurrent with saving, repeated correction imports after later edits, focused corrections during unload, TEI cache invalidation and alternate-root isolation. Regression tests accompany the fixes. Local browser checks may use already cached source images; their success does not establish external image-service availability or installation on the recipient's machine.
 - Account book 2 has measuring runs and no released TEI. `pipeline/accounts/build_edition.py` prepares a checksummed TranscriptionRevision and manifest from a selected run and text-identical PAGE. Genuine page anchors and accepted accounting annotations remain required for TEI/RDF generation (`accounting-encoding.md`).
 - Inventaria import is executable and has been exercised on a public document with its PAGE annotations. Reuse terms remain pending. Missing silver-inventory image keys require authorized Transkribus metadata, for which a file-based import is available.
-- [plan.md](plan.md) specifies the research-first walkthrough, historical pilot, correction provenance, contributions and acceptance evidence. The [working guide](../guide.html) explains installation and current use. Neither document establishes scholarly acceptance or publication permission.
+- [plan.md](plan.md) specifies the research-first walkthrough, historical pilot, correction provenance, contributions and acceptance evidence. The [working guide](../docs/guide.html) explains installation and current use. Neither document establishes scholarly acceptance or publication permission.
 
 ## Current boundaries
 

@@ -5,7 +5,7 @@ accepts its complete local PAGE XML export. It preserves page, region, and line
 identifiers, XML attributes, raw ``custom`` strings, and parsed annotation
 attributes. Annotation offsets are validated against the line Unicode text. The
 output is restricted to ``tmp/inventaria`` because the rights decision in
-``docs/knowledge/data.md`` permits a private research copy but not publication
+``knowledge/data.md`` permits a private research copy but not publication
 of the annotation collection.
 
 Usage: ``uv run python scripts/import_inventaria.py --doc-id ID --output

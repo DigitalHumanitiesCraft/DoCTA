@@ -5,7 +5,7 @@ same-origin API over the page register. Writes use the existing review ingest
 contract, optimistic revision checks and atomic replacement. Source exports are
 never changed. Run with ``uv run python pipeline/local_editor.py``.
 
-The local editing architecture is specified in ``docs/knowledge/specification.md``.
+The local editing architecture is specified in ``knowledge/specification.md``.
 """
 
 from __future__ import annotations

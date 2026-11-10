@@ -1,7 +1,7 @@
 """Versioned data contracts for the DoCTA account-book pipeline.
 
 This module is the executable part of the specification in
-``docs/knowledge/accounting-encoding.md``. It covers exactly the objects the
+``knowledge/accounting-encoding.md``. It covers exactly the objects the
 pipeline already produces and consumes: source anchors, transcription lines and
 revisions, annotation proposals and review decisions. The models form the JSON
 trust boundary shared by transcription, annotation, review, TEI generation and

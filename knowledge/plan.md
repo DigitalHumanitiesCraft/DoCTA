@@ -74,7 +74,7 @@ The public viewer supports a browser draft and JSON export. Repository write-bac
 
 Continue the local walkthrough with Thaur A 049.1, document 11328300. Earlier interface inspection established source orientation and page navigation and led to a complete initial image, a shared metadata header and fewer simultaneous editing controls. These decisions are recorded in the [working editor hierarchy](design.md#working-editor-hierarchy). The revised interaction still requires assessment on a real research passage.
 
-For independent onboarding, the [working guide](../guide.html#exercise) starts with the attested person wording on page 1 and separates entry creation from occurrence saving. This exercise needs no invented text correction. The correction steps below apply when the source image supports an actual change.
+For independent onboarding, the [working guide](../docs/guide.html#exercise) starts with the attested person wording on page 1 and separates entry creation from occurrence saving. This exercise needs no invented text correction. The correction steps below apply when the source image supports an actual change.
 
 1. Identify title, shelfmark and historical date. Open Source details only for the additional source context.
 2. Inspect the complete image, zoom to a passage, restore it with Whole page and navigate to the next image.
@@ -84,7 +84,7 @@ For independent onboarding, the [working guide](../guide.html#exercise) starts w
 6. Open Index, find the saved entry and return to its source occurrence. Discuss how its preferred label, variants, note and source history support the intended analysis. Record verbs as ordinary controlled terms only when they help the research question. The editor provides the vocabulary, and the interface has no dedicated verb category.
 7. Under More, update the local edition output with its output date and inspect TEI if needed. This action derives files and does not publish them. The editorial register remains a separate JSON output in the current version.
 
-After each step, collect the editor's observation, the source passage, any unexpected behavior and the effect on the research workflow. Preserve reported experience separately from agent interpretation and automated verification. The [working guide](../guide.html) explains purpose, source provenance, correction and annotation, saved versus published state, and the remaining scholarly decisions. Revise it only from observed use and verified implementation.
+After each step, collect the editor's observation, the source passage, any unexpected behavior and the effect on the research workflow. Preserve reported experience separately from agent interpretation and automated verification. The [working guide](../docs/guide.html) explains purpose, source provenance, correction and annotation, saved versus published state, and the remaining scholarly decisions. Revise it only from observed use and verified implementation.
 
 ### Meeting answers and scope
 

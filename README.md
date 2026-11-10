@@ -2,15 +2,15 @@
 
 An agentic edition pipeline for the court records of Sigismund of Tyrol (1427–1496), held by the Tyrolean State Archives.
 
-[Public site](https://dhcraft.org/DoCTA/), [working guide](https://dhcraft.org/DoCTA/guide.html) and [project knowledge](docs/knowledge/INDEX.md).
+[Public site](https://dhcraft.org/DoCTA/), [working guide](https://dhcraft.org/DoCTA/guide.html) and [project knowledge](knowledge/INDEX.md).
 
 For a first local start, follow the [compact guide](https://dhcraft.org/DoCTA/guide.html#start). Create a GitHub account if needed, clone with GitHub Desktop and use Python in the VS Code terminal. The guide covers setup, starting, editing and saving. Detailed Git and recovery instructions remain below.
 
 ## What this is
 
-DoCTA supports source-based research into court practices, possession and object movement, and the use of space. The research conversation starts with the historical question, then the material, the information to annotate and its intended analysis. The [project plan](docs/knowledge/plan.md#joint-walkthrough) connects those decisions to a bounded editorial pilot.
+DoCTA supports source-based research into court practices, possession and object movement, and the use of space. The research conversation starts with the historical question, then the material, the information to annotate and its intended analysis. The [project plan](knowledge/plan.md#joint-walkthrough) connects those decisions to a bounded editorial pilot.
 
-The local working edition displays facsimile and transcription together. It saves line corrections with their previous reading, reviewer and timestamp, and lets the editor build a person index and controlled vocabulary through source-bound assignments. It has no time tracking or page approval controls. Saved corrections are distinct from scholarly acceptance of a complete source. [Current results and remaining work](docs/knowledge/handoff.md) identify the evidence for each implemented part.
+The local working edition displays facsimile and transcription together. It saves line corrections with their previous reading, reviewer and timestamp, and lets the editor build a person index and controlled vocabulary through source-bound assignments. It has no time tracking or page approval controls. Saved corrections are distinct from scholarly acceptance of a complete source. [Current results and remaining work](knowledge/handoff.md) identify the evidence for each implemented part.
 
 Account books (Raitbücher), castle and personal inventories, copybooks and court ordinances form the source programme. Account books are the leading research source. Inventories currently supply the working-editor demonstration. The account-book edition still requires accepted reference text and research annotations.
 
@@ -65,7 +65,7 @@ In GitHub Desktop, select the intended files under Changes, write a Summary and 
 
 For updates, save and stop the editor, commit local changes and back up the folder. Keep Current Branch set to main, then use Fetch origin and Pull origin if available. If Git reports conflicts, preserve the current work and seek help rather than discarding data. After updating, rerun the environment's `python -m pip install -r requirements.txt`, start the editor and check a known correction and occurrence. Follow version-specific migration instructions if the data contract changes.
 
-For a full backup, copy the stopped project folder to a separate drive and retain the previous dated backup. Unsaved browser drafts are not included. To restore on the same operating system, keep the old folder, restore the backup separately and verify a known correction and index occurrence. For a new machine or operating system, clone again and arrange transfer of unpushed work. A fresh clone only contains data already uploaded. The [recovery contract](docs/knowledge/architecture.md#local-editing-service) names the canonical folders and compatibility requirements.
+For a full backup, copy the stopped project folder to a separate drive and retain the previous dated backup. Unsaved browser drafts are not included. To restore on the same operating system, keep the old folder, restore the backup separately and verify a known correction and index occurrence. For a new machine or operating system, clone again and arrange transfer of unpushed work. A fresh clone only contains data already uploaded. The [recovery contract](knowledge/architecture.md#local-editing-service) names the canonical folders and compatibility requirements.
 
 If a save reports a conflict, retain the unsaved wording, reload the current saved state and reconcile the readings before saving again. If the browser cannot connect, inspect the terminal for a startup error and confirm that the editor is still running. Do not discard a draft to resolve an unexplained error.
 
@@ -95,9 +95,9 @@ Index beside Viewer opens the editor-owned person and place index and controlled
 
 The annotation field in the viewer contains only editorial assignments. Selecting source text performs no LLM call and displays no automatic proposal. The historical editor builds the index and vocabulary through explicit assignments. Earlier extraction files and annotation decisions remain in the project data, available to their existing processing workflows.
 
-Transcription provenance remains visible independently of editorial annotation. It identifies the recorded transcription LLM and saved human corrections. Details provide the recorded source run and prompt metadata. Missing model information in imported text remains explicitly unknown. The [annotation contract](docs/knowledge/specification.md#annotation-curation-in-the-viewer) defines the implemented scope.
+Transcription provenance remains visible independently of editorial annotation. It identifies the recorded transcription LLM and saved human corrections. Details provide the recorded source run and prompt metadata. Missing model information in imported text remains explicitly unknown. The [annotation contract](knowledge/specification.md#annotation-curation-in-the-viewer) defines the implemented scope.
 
-The public GitHub Pages viewer supports browser transcription drafts and JSON export. Writing corrections and register assignments into project files requires the local editor. Source exports and prior transcription runs remain available. [The persistence model](docs/knowledge/architecture.md#local-editing-service) describes revision checks and output generation.
+The public GitHub Pages viewer supports browser transcription drafts and JSON export. Writing corrections and register assignments into project files requires the local editor. Source exports and prior transcription runs remain available. [The persistence model](knowledge/architecture.md#local-editing-service) describes revision checks and output generation.
 
 ## Repository layout
 
@@ -106,8 +106,7 @@ DoCTA/
 ├── docs/                   Published site, GitHub Pages serves this folder on main
 │   ├── *.html              index, viewer, register, guide, exploration, benchmark, about
 │   ├── css/, js/, lib/     Design tokens, shared ES6 modules, vendored dependencies
-│   ├── data/               Pre-processed JSON read by the site
-│   └── knowledge/          The Promptotyping knowledge base, Markdown read in the repository
+│   └── data/               Pre-processed JSON read by the site
 ├── evaluation/
 │   ├── benchmark/          Versioned prompt benchmark: page set, prompts, runs, metrics
 │   ├── pilot/              The benchmark prompts on continuous, uncurated material
@@ -117,6 +116,8 @@ DoCTA/
 │   └── edition/            The pipeline's own per-page VLM transcriptions for edition use
 ├── experiments/
 │   └── transcription-test/ The frozen first VLM transcription test of 26.08.2026
+├── knowledge/              The Promptotyping knowledge base, Markdown read in the repository,
+│                           kept outside docs/ so the site does not publish it
 ├── pipeline/               Page register (one entry per page with content class, empty
 │   │                       evidence, verification status and provenance-tagged runs),
 │   │                       TEI generation, validation and the cross-artifact healthcheck
@@ -131,13 +132,13 @@ DoCTA/
                             real local editor on an isolated data copy
 ```
 
-The site is static: vanilla JavaScript with ES6 modules, no build process, dependencies vendored in `docs/lib/`. `pipeline/annotations/` and `pipeline/registry/` are absent from a fresh clone. The local editor creates each folder when it first saves into it, and the recovery instructions apply to them only where present. Details are in `docs/knowledge/architecture.md`.
+The site is static: vanilla JavaScript with ES6 modules, no build process, dependencies vendored in `docs/lib/`. `pipeline/annotations/` and `pipeline/registry/` are absent from a fresh clone. The local editor creates each folder when it first saves into it, and the recovery instructions apply to them only where present. Details are in `knowledge/architecture.md`.
 
 The figures the site shows are computed in the browser from the source catalogue in `docs/data/sources.json` and the register projection in `docs/data/pipeline/register_summary.json`, so no count is hard-coded in a page. Benchmark results live in `evaluation/benchmark/summary.json`, with the published export under `docs/data/benchmark/`.
 
 ## Knowledge base
 
-The [document register](docs/knowledge/INDEX.md) lists the knowledge documents and their maintenance roles. Start with [the project charter](docs/knowledge/project.md) for research scope, [the joint walkthrough](docs/knowledge/plan.md#joint-walkthrough) for the meeting, or [the handoff](docs/knowledge/handoff.md) for current evidence and open work.
+The [document register](knowledge/INDEX.md) lists the knowledge documents and their maintenance roles. Start with [the project charter](knowledge/project.md) for research scope, [the joint walkthrough](knowledge/plan.md#joint-walkthrough) for the meeting, or [the handoff](knowledge/handoff.md) for current evidence and open work.
 
 [Pipeline documentation](pipeline/README.md) defines stored data and processing commands. [Test instructions](tests/README.md) describe the executable checks. Agents enter through [CLAUDE.md](CLAUDE.md).
 
@@ -157,6 +158,6 @@ DoCTA is a collaboration between the historical project lead at the University o
 
 ## License
 
-Source code is licensed under the MIT License. Research data and the documents in `docs/knowledge/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Source code is licensed under the MIT License. Research data and the documents in `knowledge/` are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Historical source material is the property of the Tyrolean State Archives. IIIF facsimiles are served by Transkribus (READ-COOP). Published Inventaria transcriptions carry the terms of that project.

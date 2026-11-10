@@ -26,7 +26,7 @@ from pathlib import Path
 
 # No page loads the SiCProD exports since the site was consolidated. They stay
 # under docs/data/ as committed provenance of the data behind the removed court
-# network, retained for its return (docs/knowledge/design.md).
+# network, retained for its return (knowledge/design.md).
 OUT_DIR = str(Path(__file__).resolve().parents[1] / "docs" / "data")
 
 

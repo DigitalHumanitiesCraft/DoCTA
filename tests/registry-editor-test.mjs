@@ -34,7 +34,7 @@ function copy(relative) {
   fs.cpSync(path.join(REPO, relative), destination, { recursive: true });
 }
 for (const item of fs.readdirSync(DOCS, { withFileTypes: true })) {
-  if (item.name !== 'data' && item.name !== 'knowledge') copy(`docs/${item.name}`);
+  if (item.name !== 'data') copy(`docs/${item.name}`);
 }
 for (const item of fs.readdirSync(path.join(DOCS, 'data'), { withFileTypes: true })) {
   if (item.isFile()) copy(`docs/data/${item.name}`);

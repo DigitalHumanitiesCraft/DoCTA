@@ -4,7 +4,7 @@ The local editor calls these functions under the shared review lock. One atomic
 sidecar holds entries, mentions and their audit events. Generated entity indexes
 are independent. Offsets use JavaScript UTF-16 code units, never Python character
 indices; a boundary inside a surrogate pair is rejected. Digests cover the full
-saved UTF-8 line. See the working-edition contract in docs/knowledge/architecture.md.
+saved UTF-8 line. See the working-edition contract in knowledge/architecture.md.
 """
 
 from __future__ import annotations
