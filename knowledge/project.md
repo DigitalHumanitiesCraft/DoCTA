@@ -25,7 +25,7 @@ knowledge-sources:
     SiCProD: https://sicprod.acdh-dev.oeaw.ac.at/
     Transkribus collection 2197991: https://app.transkribus.org/collection/2197991
     Inventaria edition: https://www.inventaria.at/
-related: [INDEX, specification, data, domain-knowledge, journal, handoff]
+related: [INDEX, specification, data, domain-knowledge, journal]
 ---
 
 # Project
@@ -54,7 +54,7 @@ Transkribus collection 2197991 holds the facsimiles, account books (Raitbücher)
 
 ## State
 
-The reviewer-facing prototype went public in February 2026 and answered the review critique of the first submission. Since August 2026 the site is organised around the pipeline stages. What the pipeline has produced so far and what it has not is stated in `handoff.md` under the current result. The qualitative gaps of the evaluation, an editorially accepted account-book reference and the comparison with specialised HTR, are named in `htr-evaluation.md`; decisions and their reasons are in `journal.md`.
+The reviewer-facing prototype went public in February 2026 and answered the review critique of the first submission. Since August 2026 the site is organised around the pipeline stages. What the pipeline has produced so far and what it has not is stated in `architecture.md` and `plan.md`, and the open work at the head of `journal.md`. The qualitative gaps of the evaluation, an editorially accepted account-book reference and the comparison with specialised HTR, are named in `htr-evaluation.md`; decisions and their reasons are in `journal.md`.
 
 ## Method
 

@@ -10,7 +10,7 @@ status: active
 language: en
 version: "1.0"
 created: 2026-02-18
-updated: 2026-11-10
+updated: 2026-11-14
 authors: [Christopher Pollin]
 generated-with: Claude Code (Claude Fable 5, Claude Opus 5.5)
 template:
@@ -18,14 +18,34 @@ template:
   version: 0.5
   url: https://dhcraft.org/Promptotyping/promptotyping-document/journal
   alias: https://dhcraft.org/Promptotyping/#promptotyping-document-journal
-related: [INDEX, project, specification, handoff]
+related: [INDEX, project, specification]
 ---
 
 # Journal
 
+## Open
+
+- The historical project lead still has to assess correction, annotation and index interaction on a real research passage of her choosing. Her research question and the source selection precede this assessment ([plan.md](plan.md#joint-walkthrough)). Her acceptance of the interaction of working version 0.2.0 is unobserved.
+- Native macOS execution of the starters and the guide setup is unobserved ([specification.md](specification.md)).
+- SiCProD matching awaits the project lead's decision to use SiCProD as an authority ([plan.md](plan.md#feedback-round-of-2026-10-20)). It is feasible as a semi-automatic step. The public JSON API (`https://sicprod.acdh-dev.oeaw.ac.at/apis/api/apis_ontology.person/`, no authentication, verified 2026-10-27) searches names and archival spelling variants by substring, without fuzzy matching, and the repository already holds a full export from `scripts/fetch_sicprod.py`. Candidates would come from folded surnames, a first-name equivalence table (Jörg and Georg, Hans and Johann) and office and place relations, matched against the source reading rather than an LLM normalisation. Every identification stays the project lead's decision, because homonyms are frequent and life dates are mostly absent. Storing a confirmed link needs an external-identifier field in the editorial register and the mapping below. The resolvable link is the interface URL `https://sicprod.acdh.oeaw.ac.at/detail/person/<id>`, while the `owl:sameAs` entity URI returns 404.
+- The editor-owned register is a separate JSON output. Feeding it into TEI and graph needs an explicit mapping decision that preserves independent identities and source anchors ([architecture.md](architecture.md#editorial-register-persistence)).
+- Structural line insertion, split and merge need an anchor-migration contract before they can be offered. Line exclusion, unclear marks and mentions across line breaks keep line identity and need none.
+- The VLM `kind` of each line and the Transkribus region structure type are not carried into the register ([data.md](data.md#lines-that-are-not-source-text)).
+- A representative, convention-bound reference sample is required before transcription accuracy or correction patterns can support a scholarly claim ([htr-evaluation.md](htr-evaluation.md)).
+- Missing image keys for A 024.2 and the silver inventory A 006.8 and .9 need authorized Transkribus metadata from the account holder. `scripts/fetch_edition_pages.py` takes it file-based ([data.md](data.md)). Credentials stay with the account holder.
+- Reuse terms for the Inventaria transcriptions and their PAGE annotations need institutional agreement before the annotations serve as a source ([plan.md](plan.md)).
+- The account-book release path still needs genuine PAGE anchors, accepted text, accepted accounting annotations and the specified validation chain ([accounting-encoding.md](accounting-encoding.md)).
+- Stored sidecars outside this checkout, received 2026-10-20 from the feedback-round review of the repository state, target [architecture.md](architecture.md#local-editing-service). `pipeline/annotations/` and `pipeline/registry/` do not exist in this checkout and are created on first write. Whether annotation or register files exist in another working copy is unknown. Check the other working copies before any migration or recovery step assumes these files.
+
 ## Entries
 
 Newest first. Each entry records one transition with its type (integrated, rejected, corrected, compacted), source, target and result. Figures inside an entry are the measurement of its date, not a current value; a later entry names any decision it supersedes.
+
+### 2026-11-14 compacted: handoff.md dissolved into the journal
+
+- Source: operator decision of 2026-11-14 that a Promptotyping repository keeps no `knowledge/handoff.md` and the journal opens with what is open.
+- Target: journal.md (`## Open`), CLAUDE.md, README.md, INDEX.md, plan.md, project.md; `knowledge/handoff.md` removed.
+- Result: the current boundaries, the SiCProD feasibility and the open handoff point on stored sidecars moved to `## Open`. Not carried over, because recorded elsewhere: the feedback round and its built requests (plan.md, entries of 2026-10-20 and 2026-10-27), the English interface and the unclear-reading notation (specification.md), the read-only hint (architecture.md, design.md), the origin of the exploration entities (data.md), the description of working version 0.2.0 and the readiness evidence (architecture.md, plan.md), the Inventaria importer (data.md), the account-book preparation (accounting-encoding.md) and the rejected automatic merge of line-divided entities (entry of 2026-10-27).
 
 ### 2026-11-10 corrected: knowledge base moved out of the published tree
 

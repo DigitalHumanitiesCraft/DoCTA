@@ -18,12 +18,12 @@ template:
   version: 0.4
   url: https://dhcraft.org/Promptotyping/promptotyping-document/index
   alias: https://dhcraft.org/Promptotyping/#promptotyping-document-index
-related: [project, specification, plan, data, htr-evaluation, domain-knowledge, editorial-model, accounting-encoding, architecture, design, journal, handoff]
+related: [project, specification, plan, data, htr-evaluation, domain-knowledge, editorial-model, accounting-encoding, architecture, design, journal]
 ---
 
 # INDEX
 
-The knowledge base connects DoCTA's research purpose, source evidence and requirements to its maintained implementation. [project.md](project.md) defines the project, [handoff.md](handoff.md) records current results and unresolved work, and [plan.md](plan.md#joint-walkthrough) begins the research conversation with goals, material, annotation needs and intended analysis. The published [working guide](../docs/guide.html) explains installation and the editorial workflow.
+The knowledge base connects DoCTA's research purpose, source evidence and requirements to its maintained implementation. [project.md](project.md) defines the project, [journal.md](journal.md#open) opens with the unresolved work, and [plan.md](plan.md#joint-walkthrough) begins the research conversation with goals, material, annotation needs and intended analysis. The published [working guide](../docs/guide.html) explains installation and the editorial workflow.
 
 ## Document register
 
@@ -42,8 +42,7 @@ File names follow the Promptotyping naming contract, lowercase canonical functio
 | [accounting-encoding.md](accounting-encoding.md) | Encoding specification | How do those objects become JSON, TEI and RDF, and which validator checks which rule? | representation or validation rule changes |
 | [architecture.md](architecture.md) | Architecture | How are site and pipeline technically realised? | implementation architecture changes |
 | [design.md](design.md) | Design | How does it look and behave, and what was rejected, with reasons? | design-system or interaction changes |
-| [journal.md](journal.md) | Provenance | How did we get here? | a substantive decision or finding closes |
-| [handoff.md](handoff.md) | Handoff | What is the current result, which work is open, and which received deltas still require integration or rejection? | the result changes, or a handoff point arrives or is resolved |
+| [journal.md](journal.md) | Provenance | What is open, and how did we get here? | a substantive decision or finding closes, or open work arrives or is resolved |
 
 ## Entry points outside the knowledge folder
 
@@ -60,7 +59,7 @@ The Obsidian document `Project Overview DoCTA` connects this repository to the w
 ## Reading order for agent context
 
 1. **INDEX.md** (this document), orientation
-2. **handoff.md**, current result, open work and open handoff points
+2. **journal.md**, its `## Open` section with the open work
 3. **project.md**, what the project is
 4. **plan.md**, the source-bound pilot, the feedback round and the acceptance evidence
 5. **data.md**, which data exist and where they break
@@ -70,7 +69,7 @@ The Obsidian document `Project Overview DoCTA` connects this repository to the w
 9. **architecture.md**, how site and pipeline are built
 10. **design.md**, why it looks and behaves as it does
 11. **editorial-model.md** and **accounting-encoding.md**, read together before any work on the account-book pilot
-12. **journal.md**, decision history, read on demand
+12. **journal.md**, the entries as decision history, read on demand
 
 ## Source documents (`sources/`)
 

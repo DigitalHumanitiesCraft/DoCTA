@@ -15,7 +15,7 @@ template:
   name: Vorlage Plan
   version: 0.3
   url: https://dhcraft.org/Promptotyping/promptotyping-document/plan
-related: [INDEX, project, specification, data, htr-evaluation, editorial-model, accounting-encoding, handoff]
+related: [INDEX, project, specification, data, htr-evaluation, editorial-model, accounting-encoding, journal]
 ---
 
 # Plan
@@ -34,7 +34,7 @@ On 2026-10-17 the operator set the immediate objective: wait for the historical 
 | Produce validated edition outputs | TEI validation and cross-artifact healthcheck | Editorial register JSON remains separate from TEI and graph pending a mapping decision |
 | Work with an isolated repository copy | Alternate-root source, anchor and build regression | Missing input in the copy does not fall back to the original checkout |
 
-The feedback round supplies observed use and substantive requirements. New model runs, corpus-wide processing and scholarly release retain their existing authorization and evidence requirements. The working guide and [handoff.md](handoff.md) are the entry points for the feedback, which arrived on 2026-10-20 and is recorded below.
+The feedback round supplies observed use and substantive requirements. New model runs, corpus-wide processing and scholarly release retain their existing authorization and evidence requirements. The working guide and the open work in [journal.md](journal.md#open) are the entry points for the feedback, which arrived on 2026-10-20 and is recorded below.
 
 The operator confirmed independent use and testing of the working edition on 2026-10-16. The intended processing scope covers all source material already present in the project. Small passages support technical trials and the optional joint historical pilot, without limiting that wider scope. Actual work depends on each source's available images, text and reuse conditions. The source and page registers document actual processing coverage.
 
@@ -42,7 +42,7 @@ Original spelling is retained in the working transcription, including forms such
 
 ### Feedback round of 2026-10-20
 
-The historical project lead tested the working edition. Her requests and the findings on them are input to the next work. Which of them become accepted work, and in which form, remains open, and [handoff.md](handoff.md) carries the points awaiting a decision.
+The historical project lead tested the working edition. Her requests and the findings on them are input to the next work. Which of them become accepted work, and in which form, remains open, and [journal.md](journal.md#open) carries the points awaiting a decision.
 
 | Request | Finding | Next step |
 |---|---|---|
@@ -51,7 +51,7 @@ The historical project lead tested the working edition. Her requests and the fin
 | Annotate across line breaks | Every annotation and extracted entity is bound to one line, so a word divided at the line end, such as `Jo` / `seph`, is split or duplicated | Built on 2026-10-20: a selection across a line break saves one segment per line; the extraction entities stay line-bound |
 | See the progress of the work | No overview of corrected and annotated pages exists in the interface | Built on 2026-10-20: a dot per page under the facsimile toolbar and the count of corrected pages in source header and overview |
 | Access more pages of the household chamberlain inventories | A 024.1 is a single sheet and fully transcribed. The register holds no image reference for the pages of A 024.2, so further pages need image keys from authorized Transkribus metadata | Obtain the metadata through the account holder |
-| Link persons to SiCProD | External identity enrichment is future work (specification.md) | Feasible semi-automatically, researched on 2026-10-27 ([handoff.md](handoff.md#current-boundaries)); awaits the project lead's decision to use SiCProD as an authority |
+| Link persons to SiCProD | External identity enrichment is future work (specification.md) | Feasible semi-automatically, researched on 2026-10-27 ([journal.md](journal.md#open)); awaits the project lead's decision to use SiCProD as an authority |
 | Fully English working edition | Decided by the operator on 2026-10-20 | Site and guide translated, German kept for source text and stored data vocabulary |
 
 ## Joint walkthrough

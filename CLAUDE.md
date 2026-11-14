@@ -4,7 +4,7 @@ Repository instructions for agents working on DoCTA. Read this file explicitly w
 
 ## What this repository is
 
-DoCTA develops a local working edition and a public static site for fifteenth-century Tyrolean court records. Maintained knowledge guides the durable, tested implementation. Read `knowledge/INDEX.md`, then `handoff.md` and the document responsible for the current question. The index defines the reading order and ownership of project knowledge.
+DoCTA develops a local working edition and a public static site for fifteenth-century Tyrolean court records. Maintained knowledge guides the durable, tested implementation. Read `knowledge/INDEX.md`, then the beginning of `knowledge/journal.md`, whose `## Open` section carries the open work, and the document responsible for the current question. The index defines the reading order and ownership of project knowledge.
 
 Built with Promptotyping. Before conceptual or design work, consult the knowledge documents; after decisions with reasons, record them in `knowledge/journal.md`.
 

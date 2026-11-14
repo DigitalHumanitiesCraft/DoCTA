@@ -10,7 +10,7 @@ For a first local start, follow the [compact guide](https://dhcraft.org/DoCTA/gu
 
 DoCTA supports source-based research into court practices, possession and object movement, and the use of space. The research conversation starts with the historical question, then the material, the information to annotate and its intended analysis. The [project plan](knowledge/plan.md#joint-walkthrough) connects those decisions to a bounded editorial pilot.
 
-The local working edition displays facsimile and transcription together. It saves line corrections with their previous reading, reviewer and timestamp, and lets the editor build a person index and controlled vocabulary through source-bound assignments. It has no time tracking or page approval controls. Saved corrections are distinct from scholarly acceptance of a complete source. [Current results and remaining work](knowledge/handoff.md) identify the evidence for each implemented part.
+The local working edition displays facsimile and transcription together. It saves line corrections with their previous reading, reviewer and timestamp, and lets the editor build a person index and controlled vocabulary through source-bound assignments. It has no time tracking or page approval controls. Saved corrections are distinct from scholarly acceptance of a complete source. [Open work](knowledge/journal.md#open) is listed at the head of the journal.
 
 Account books (Raitbücher), castle and personal inventories, copybooks and court ordinances form the source programme. Account books are the leading research source. Inventories currently supply the working-editor demonstration. The account-book edition still requires accepted reference text and research annotations.
 
@@ -138,7 +138,7 @@ The figures the site shows are computed in the browser from the source catalogue
 
 ## Knowledge base
 
-The [document register](knowledge/INDEX.md) lists the knowledge documents and their maintenance roles. Start with [the project charter](knowledge/project.md) for research scope, [the joint walkthrough](knowledge/plan.md#joint-walkthrough) for the meeting, or [the handoff](knowledge/handoff.md) for current evidence and open work.
+The [document register](knowledge/INDEX.md) lists the knowledge documents and their maintenance roles. Start with [the project charter](knowledge/project.md) for research scope, [the joint walkthrough](knowledge/plan.md#joint-walkthrough) for the meeting, or [the journal](knowledge/journal.md#open) for open work.
 
 [Pipeline documentation](pipeline/README.md) defines stored data and processing commands. [Test instructions](tests/README.md) describe the executable checks. Agents enter through [CLAUDE.md](CLAUDE.md).
 
