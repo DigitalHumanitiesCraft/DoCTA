@@ -76,7 +76,7 @@ function initFooter(activeId) {
   const footer = document.querySelector('footer');
   if (!footer) return;
   const about = activeId === 'about' ? '' :
-    ` <a href="about.html">About the project and imprint</a>`;
+    ` <a href="about.html">About the project</a>`;
   // Who made it sits left, where to read further sits right.
   footer.innerHTML = `<div class="footer-line">
     <span class="footer-group"><span>DoCTA</span>
@@ -84,6 +84,7 @@ function initFooter(activeId) {
       <img src="img/dhcraft-logo-48.png" alt="" width="18" height="18"> Digital Humanities Craft</a></span>
     <span class="footer-group">
     <a href="https://github.com/DigitalHumanitiesCraft/DoCTA" target="_blank" rel="noopener" class="footer-brand">${GITHUB_ICON} GitHub</a>
-    <a href="https://dhcraft.org/Promptotyping/" target="_blank" rel="noopener">Promptotyping</a>${about}</span>
+    <a href="https://dhcraft.org/Promptotyping/" target="_blank" rel="noopener">Promptotyping</a>${about}
+    <span>Imprint: <a href="https://dhcraft.org/imprint/">https://dhcraft.org/imprint/</a></span></span>
   </div>`;
 }
