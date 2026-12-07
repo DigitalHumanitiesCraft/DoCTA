@@ -59,7 +59,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
-from io_paths import DATA, PIPELINE_DIR, REPO_ROOT, load_json, write_json
+from io_paths import DATA, PIPELINE_DIR, REPO_ROOT, load_json, review_lock, write_json
 
 BENCHMARK_RUNS = REPO_ROOT / "evaluation" / "benchmark" / "runs"
 PILOT_RUNS = REPO_ROOT / "evaluation" / "pilot" / "runs"
@@ -488,7 +488,8 @@ def transcription_of(
     The Transkribus export where one exists, the DoCTA edition runs of the page
     register otherwise, both in the export shape. This is the single place that
     answers where the text of a document comes from; TEI generation, entity
-    extraction and the healthcheck all ask here.
+    extraction and the healthcheck all ask here. Without a title, the one of
+    the document list beside the register is used, as the site projection does.
     """
     export = DATA / "transcriptions" / f"{doc_id}.json"
     if export.exists():
@@ -498,10 +499,41 @@ def transcription_of(
     path = (register_dir or PIPELINE_DIR / "pages") / f"{doc_id}.json"
     if not path.exists():
         return None
+    if title is None:
+        title = document_entry(doc_id, register_dir)["title"]
     data = vlm_transcription(
         {"docId": doc_id, "title": title}, load_json(path)["pages"]
     )
+    if data is None:
+        return None
     return effective_transcription(data, doc_id, register_dir)
+
+
+def document_entry(doc_id: int, register_dir: Path | None = None) -> dict:
+    """The documents.json entry beside a register, or a bare one without it."""
+    path = (register_dir or PIPELINE_DIR / "pages").parent / "documents.json"
+    docs = load_json(path) if path.exists() else []
+    return next(
+        (doc for doc in docs if doc["docId"] == doc_id),
+        {"docId": doc_id, "title": None},
+    )
+
+
+def site_transcription(doc: dict, pages: list[dict]) -> dict | None:
+    """The viewer transcription file of one document, or None when none is due.
+
+    A document DoCTA transcribed itself always gets one; an exported document
+    only once a review changed its text, since the viewer otherwise reads the
+    export. project() and the local editor build both write through here, so
+    the two projections cannot drift apart.
+    """
+    transcription = vlm_transcription(doc, pages)
+    if any(review_runs(page) for page in pages):
+        export = DATA / "transcriptions" / f"{doc['docId']}.json"
+        source = load_json(export) if export.exists() else transcription
+        if source is not None:
+            transcription = effective_transcription_from_pages(source, pages)
+    return transcription
 
 
 def effective_transcription(
@@ -523,17 +555,36 @@ def effective_transcription(
 
 
 def effective_transcription_from_pages(transcription: dict, pages: list[dict]) -> dict:
-    """Project review runs from already-loaded register pages into text."""
+    """Project review runs from already-loaded register pages into text.
+
+    A reviewed page also carries ``changedLines``, the number of its lines whose
+    effective text differs from the transcription it was projected onto or
+    that a reviewer excluded. The base lines themselves are not served, so this
+    count is all the viewer gets to qualify a corrected page; the local payload
+    and the static projection both route through here and therefore state the
+    same number. Such a line carries ``corrected``, and an excluded one also
+    ``excluded``, which TEI and viewer read to leave it out of the text.
+    """
     reviewed = {page["pageNr"]: newest_review_run(page) for page in pages}
     out = copy.deepcopy(transcription)
     for page in out.get("pages", []):
         run = reviewed.get(page.get("pageNr"))
         if not run:
             continue
-        texts = {line["id"]: line["text"] for line in run["lines"]}
+        reviewed_lines = {line["id"]: line for line in run["lines"]}
+        changed = 0
         for line in iter_lines(page):
-            if line.get("id") in texts:
-                line["text"] = texts[line["id"]]
+            saved = reviewed_lines.get(line.get("id"))
+            if saved is None:
+                continue
+            excluded = bool(saved.get("excluded"))
+            if saved["text"] != line["text"] or excluded:
+                changed += 1
+                line["corrected"] = True
+            if excluded:
+                line["excluded"] = True
+            line["text"] = saved["text"]
+        page["changedLines"] = changed
     return out
 
 
@@ -589,18 +640,19 @@ def build(
     has to be pointed at the register it is meant to reproduce, otherwise it
     finds no review state and diverges from the tree it is compared against.
     """
-    runs = _vlm_runs()
-    docs = _documents()
-    pages_by_doc = {d["docId"]: _pages(d, runs) for d in docs}
-    for doc_id, pages in pages_by_doc.items():
-        _carry_review_state(carry_from or out_dir, doc_id, pages)
+    with review_lock(out_dir / "pages"):
+        runs = _vlm_runs()
+        docs = _documents()
+        pages_by_doc = {d["docId"]: _pages(d, runs) for d in docs}
+        for doc_id, pages in pages_by_doc.items():
+            _carry_review_state(carry_from or out_dir, doc_id, pages)
 
-    write_json(out_dir / "documents.json", docs)
-    for doc_id, pages in pages_by_doc.items():
-        write_json(
-            out_dir / "pages" / f"{doc_id}.json", {"docId": doc_id, "pages": pages}
-        )
-    return docs, pages_by_doc
+        write_json(out_dir / "documents.json", docs)
+        for doc_id, pages in pages_by_doc.items():
+            write_json(
+                out_dir / "pages" / f"{doc_id}.json", {"docId": doc_id, "pages": pages}
+            )
+        return docs, pages_by_doc
 
 
 def project(
@@ -624,13 +676,8 @@ def project(
         status = Counter(p["verification"]["status"] for p in pages)
         # Where the text of this document comes from, which decides both the
         # file the viewer loads and the wording of its provenance chip.
-        transcription = vlm_transcription(doc, pages)
+        transcription = site_transcription(doc, pages)
         has_review = any(review_runs(page) for page in pages)
-        if has_review:
-            export = DATA / "transcriptions" / f"{doc['docId']}.json"
-            source = load_json(export) if export.exists() else transcription
-            if source is not None:
-                transcription = effective_transcription_from_pages(source, pages)
         if transcription is not None:
             write_json(
                 out_path.parent / "transcriptions" / f"{doc['docId']}.json",

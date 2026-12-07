@@ -238,7 +238,7 @@ export function createNetworkView(panel, controls, graph) {
     '<div class="net-card" id="net-card" role="dialog" aria-labelledby="net-card-title" tabindex="-1" hidden>' +
     '<div class="net-card__head"><h2 class="net-card__title" id="net-card-title"></h2>' +
     '<button type="button" class="net-card__close" id="net-card-close" ' +
-    'aria-label="Close the detail card" title="Close">' +
+    'aria-label="Close the detail card" title="Close the detail card">' +
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" ' +
     'aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>' +
     '<div class="net-card__body" id="net-card-body"></div></div>' +
@@ -333,14 +333,14 @@ export function createNetworkView(panel, controls, graph) {
   function nodeTip(d) {
     const typeLabel = TYPES.find(t => t.key === d.type)?.label || d.type;
     if (d.kind === 'document') {
-      return tipRows(d.label, `${typeLabel} · Transkribus ${d.docId}`,
+      return tipRows(d.label, `${typeLabel}, Transkribus ${d.docId}`,
         d.res.transcriptionBy ? `Transcription: ${d.res.transcriptionBy}` : '',
         `${d.count} entity attestation${d.count === 1 ? '' : 's'}`);
     }
     const inDocs = (d.res?.attestedIn || []).length;
     const roles = d.res?.role || [];
     return tipRows(d.label,
-      `${typeLabel} · ${d.count} attestation${d.count === 1 ? '' : 's'}` +
+      `${typeLabel}, ${d.count} attestation${d.count === 1 ? '' : 's'}` +
         (inDocs ? ` in ${inDocs} document${inDocs === 1 ? '' : 's'}` : ''),
       roles.length ? roles.join(', ') : '');
   }
@@ -349,7 +349,7 @@ export function createNetworkView(panel, controls, graph) {
     const kind = l.kind === 'cooc'
       ? 'Co-occurrence in one transcription line'
       : 'Attestation of an entity in a document';
-    return tipRows(`${l.source.label} — ${l.target.label}`, `${kind} · ${l.count}×`);
+    return tipRows(`${l.source.label} — ${l.target.label}`, `${kind}, ${l.count}×`);
   }
 
   // --- neighbourhood isolation ---------------------------------------------

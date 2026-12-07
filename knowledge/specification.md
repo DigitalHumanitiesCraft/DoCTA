@@ -10,7 +10,7 @@ status: complete
 language: en
 version: "1.0"
 created: 2026-02-18
-updated: 2026-09-21
+updated: 2026-10-27
 authors: [Christopher Pollin]
 generated-with: Claude Code (Claude Fable 5)
 template:
@@ -31,13 +31,17 @@ related: [INDEX, project, data, htr-evaluation]
 | Project lead | The project lead, University of Salzburg |
 | Digital humanities component | Digital Humanities Craft OG |
 | Phases | 1: Promptotyping, 2: workflow, 3: web application, 4: training |
-| Funding context | Planned resubmission of the research proposal |
+| Funding context | Possible resubmission, with no confirmed submission commitment |
 
 ## What the work has to deliver
 
 The present goal is an agentic edition pipeline. The Transkribus facsimiles of the Tyrolean State Archives, covering account books (Raitbücher), inventories, copybooks and court ordinances, are turned into research data and a simple digital edition. Every stage is versioned and verifiable. Machine output remains marked as unrevised until it has been checked against the facsimile and editorially accepted. An accepted page becomes evaluation data only when it is assigned to a named evaluation corpus.
 
-This is a reframing of the earlier goal rather than a replacement of it. The prototype of February 2026 had to convince a reviewer that the methods work; the pipeline has to actually produce the data. The requirements of the project lead below are unchanged by that shift, and the ten points of review criticism remain the checklist the eventual resubmission has to satisfy.
+On 2026-10-16 the operator confirmed independent use of the working edition and an intended processing scope covering all source material already present in the project. Small technical trials may use selected passages. Per-source availability and reuse conditions govern actual processing and publication. The source and page registers document actual processing coverage. Partner collaboration remains non-binding. Original spelling is retained in the working transcription. The remaining transcription rules and an accepted reference sample require further agreement.
+
+On 2026-10-17 the operator set technical readiness while awaiting the historical project lead's feedback as the immediate task. The existing specified functions must be reviewed, refactored where necessary and tested so that feedback can be incorporated on a working basis. The [readiness checklist](plan.md#readiness-while-awaiting-feedback) connects these functions to their checks. This does not turn the recorded feature wishes or unresolved scholarly mappings into accepted implementation requirements.
+
+This is a reframing of the earlier goal rather than a replacement of it. The prototype of February 2026 had to convince a reviewer that the methods work; the pipeline has to actually produce the data. The requirements of the project lead below are unchanged by that shift, and the ten points of review criticism remain the checklist any future resubmission would need to satisfy.
 
 ## Requirements of the project lead
 
@@ -85,17 +89,17 @@ GitHub Pages keeps the browser draft and review JSON export. It has no repositor
 
 Which interfaces and functions the editor needs is worked out together with her.
 
-### Controlled terms and retained tags
+### Controlled terms
 
-The editor assigns Begriffe to selected passages through the shared annotation field and builds the controlled vocabulary in the editorial register. Index exposes these terms and their source occurrences. The former separate Schlagwörter dialog is removed. Existing page and line tags remain in their original storage and are not silently promoted into register entries. Their optional migration requires a defined mapping of source scope and vocabulary identity.
+The editor assigns terms to selected passages through the shared annotation field and builds the controlled vocabulary in the editorial register. Index exposes these terms and their source occurrences. The former separate keyword dialog is removed, and its page and line tag storage was removed on 2026-10-20.
 
 ## Technical constraints
 
 | Constraint | Reason |
 |-----------|--------|
-| GitHub Pages, static | No backend, no server |
+| Public site on GitHub Pages, static | The published site has no backend. Repository write-back runs only through the local loopback editor (`pipeline/local_editor.py`) |
 | Vanilla JavaScript, ES6 modules | No framework, no build process, no npm at runtime |
-| Vendored dependencies | External libraries in `/lib/`, no CDN dependency |
+| Vendored dependencies | External libraries in `docs/lib/`, no CDN dependency |
 | Public, no authentication | The site has to be reachable by reviewers and by the project team alike |
 
 ## Answering the review of the first submission
@@ -137,7 +141,7 @@ The full review specification is in `htr-evaluation.md`.
 
 ## Annotation curation in the viewer
 
-The working viewer shows editor-owned annotations only. Selecting text within one saved line opens Person, Begriff, Ort and Datumsangabe. Right-click is an additional entry point, while a toolbar button and Alt+A keep the action accessible without it. Persons, places and terms link to the editorial register. Dates preserve their quotation with optional exact or bounded normalization and uncertainty. Opening the viewer or selecting text performs no model API call and does not display stored machine proposals.
+The working viewer shows editor-owned annotations only. Selecting text within one saved line, or by one drag across a line break, opens Person, Term, Place and Date. Right-click is an additional entry point, while a toolbar button and Alt+A keep the action accessible without it. Persons, places and terms link to the editorial register. Dates preserve their quotation with optional exact or bounded normalization and uncertainty. Opening the viewer or selecting text performs no model API call and does not display stored machine proposals.
 
 Index beside Viewer provides a dedicated view of the saved persons, places and controlled vocabulary. Search covers names, spelling variants and notes. Category filters narrow the entries, and source links return to the exact assignment. Names never establish identity on their own. Entry creation and correction remain attached to source passages in the viewer. The persistence and publication boundaries are defined in [architecture.md](architecture.md#editorial-register-persistence).
 
@@ -145,17 +149,34 @@ Earlier machine extractions and curation sidecars remain available to the existi
 
 SiCProD, Wikidata, GND and the Getty Art & Architecture Thesaurus remain possible future reconciliation resources. External identity enrichment requires a separate editorial decision and is not part of the initial index-building workflow.
 
+## Interface language and unclear readings, decided 2026-10-20
+
+The operator decided that the entire website, including the working guide and the viewer, is English. Historical source text, quoted source wording and the German data vocabulary of the register stay German. The historical project lead asked for a fully English working edition to support a proposal to the Austrian Science Fund (FWF).
+
+The operator also decided that unclear readings receive one uniform notation inside the transcription text. The viewer shows the marked passage with a tooltip, correction mode can set and remove the mark, and the TEI build converts it into an encoding of its own.
+
+| Notation | Meaning | TEI | Tooltip |
+|---|---|---|---|
+| `[?]` | Illegible passage | `<gap reason="illegible"/>` | Illegible |
+| `[word?]` | Uncertain reading of the enclosed word or words | `<unclear>word</unclear>` | Uncertain reading |
+
+The dot and dash forms of the Transkribus layer (`[.]` to `[.....]`, `[- - -]`, `[---]`) mean an illegible passage and are read as `[?]`. They stay as written in the data and in the display; the TEI encodes them as the same `gap`, without a count of characters, because the convention behind the number of dots is not documented. Any other bracket is text, such as a folio mark (`[fol.1r]`, handled as a milestone where it fills a line) or supplied letters (`[er]`). The marks enter neither `@cert` nor any degree of certainty.
+
+The brackets of a machine transcription are the model's own uncertainty. The viewer shows them as one category with the tooltip Uncertain in the machine transcription, and the TEI keeps them as text, because a model's self-assessment is not edited as a finding. A line becomes human notation once a reviewer changes it, since saving the line adopts its marks. The model's separate `uncertain` word list is never shown. In correction mode, Mark as unclear wraps the selection as `[selection?]` or inserts `[?]` at the caret.
+
+A reviewer can also delete a line that does not belong to the source text, such as a modern archival note. The line keeps its identity, reading and position in the register, carries `excluded`, and leaves the reading text and the TEI. Correction mode shows it struck through with Restore, which is a further correction with `excluded` unset. No reason is recorded beyond the actor and time every correction carries.
+
 ## Decisions that lie with the project lead
 
 ### Editor-owned registers and source-bound annotation
 
-The working edition requires an editor-owned person index and controlled vocabulary. Identity and vocabulary decisions always belong to the historical editor. Exact source selection, access and reuse terms remain scholarly and institutional decisions. Current implementation work uses the available internal material.
+The working edition requires an editor-owned person index and controlled vocabulary. Identity and vocabulary decisions belong to the person editing the working layer; scholarly acceptance of the shared edition remains with the historical project lead. Source selection for a joint historical pilot, access and reuse terms remain scholarly and institutional decisions. Current implementation work uses the available internal material.
 
 The local editor uses new, name-independent person IDs, preferred names, spelling variants, optional notes and explicit links to source occurrences. Local name search suggests existing entries without merging identities. Equal names remain separate entries, distinguished in the interface by variants, notes or an ID fragment. External authority enrichment remains future work. The existing generated entity index groups by type and normalized label and must not be treated as evidence of historical identity.
 
 Vocabulary entries carry preferred terms, variants, notes and an optional broader term. Source occurrences link to these entries. The editor supplies this vocabulary. Verbs may be recorded as terms, and no dedicated verb category exists in the initial interface. Classifying an occurrence as a cushion does not identify it with a particular physical object mentioned elsewhere. Individual-object identity and historical relations require a separate evidence contract.
 
-Selection-based annotations retain quotation, line identity, UTF-16 positions and a saved-line digest. Changed text requires rechecking the anchor. Registry and assignment changes retain actor, timestamp and before/after values in the atomic registry file. Machine-proposal decisions retain an event history as well. Older sidecars remain readable without inventing past events. Editorial assignments are available in the viewer and JSON export, but do not yet enter generated TEI or the graph. Multi-line spans remain unsupported. Category labels describe the initial working vocabulary and do not resolve the wider research distinction between place, space, object identity and events.
+Selection-based annotations retain quotation, line identity, UTF-16 positions and a saved-line digest. Changed text requires rechecking the anchor. Registry and assignment changes retain actor, timestamp and before/after values in the atomic registry file. Machine-proposal decisions retain an event history as well. Older sidecars remain readable without inventing past events. Editorial assignments are available in the viewer and JSON export, but do not yet enter generated TEI or the graph. A selection may run from one line into the following lines of the page, as a word divided at the line end does; the occurrence then keeps one segment per line, shown with a slash at the break, and a deleted line cannot carry one. Category labels describe the initial working vocabulary and do not resolve the wider research distinction between place, space, object identity and events.
 
 The transcription source is displayed independently of annotation provenance. The current page names its recorded transcription model and human correction information, retaining the original producer after corrections. Missing imported model metadata is explicit. Provenance details expose the recorded prompt, hash and run date. Human corrections do not imply a complete scholarly review.
 
@@ -163,13 +184,11 @@ Windows and macOS launchers use the same Python service and locked dependencies,
 
 These decisions remain with the historical project lead.
 
-- The transcription convention with the permitted normalisations. `htr-evaluation.md` names it under the scholarly review points.
+- The remaining transcription rules and accepted reference sample. The operator has confirmed retaining original spelling in the working transcription, including `hawsrat`, and on 2026-10-20 decided a uniform notation for unclear readings (see above). Abbreviation expansion and which readings count as unclear remain open, as does whether the number of dots in the Transkribus layer counts illegible characters. `htr-evaluation.md` names the scholarly review requirements.
 - The editor-owned vocabulary, including its preferred terms, variants, broader-term relations and any verbs useful to the research question. The wider distinctions between place and space, object identity, practice and event remain scholarly modelling decisions (`domain-knowledge.md`).
-- The concrete scope and scholarly acceptance of the working edition (`project.md`).
+- The agreed scope of any joint historical pilot or commissioned output and its scholarly acceptance (`project.md`). Independent use across the existing source material is already within the operator's confirmed scope.
 
 ## Open questions
 
-- Structural line insertion, split and merge require an explicit identity, region and annotation-migration contract before they can safely change source anchors.
-
-- Whether bilingual presentation in German and English is needed is unresolved. The site is currently English; the source material and the working documents are German.
+- Structural line insertion, split and merge require an explicit identity, region and annotation-migration contract before they can safely change source anchors. Excluding a line from the edition text, marking an unclear reading and a mention made of segments that each sit in one line leave line identities unchanged and need no such contract.
 - Which case study the resubmission builds on is not decided (see domain-knowledge.md).

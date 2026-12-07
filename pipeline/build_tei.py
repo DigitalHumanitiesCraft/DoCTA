@@ -108,6 +108,14 @@ TEXT_LANG = "gmh"
 # endpaper marks "[us_vorne_r]" etc.; "[- - -]" stays ordinary text.
 FOLIO_LINE = re.compile(r"^\[(?:fol\.\s*)?([0-9]+[rv]?)\]$")
 COVER_LINE = re.compile(r"^\[(us_[a-z]+_[rv])\]$")
+# Unclear readings in a human transcription (specification.md, interface
+# language and unclear readings). [?] marks an illegible passage; the dot and
+# dash forms of the Transkribus layer mean the same and stay as written in the
+# data. [word?] marks an uncertain reading. A bracket without these shapes, a
+# folio mark such as [fol.1r] or a supplied [er], is text. The patterns run on
+# escaped text, which keeps brackets and ? intact.
+GAP_MARK = re.compile(r"\[(?:\?|\.{1,5}|-(?: -)*|-{2,})\]")
+UNCLEAR_MARK = re.compile(r"\[([^\[\]?]*[^\[\]?\s.-][^\[\]?]*)\?\]")
 
 FULL_DATE = re.compile(r"^(\d{4})\.(\d{2})\.(\d{2})$")
 YEAR = re.compile(r"^(\d{4})$")
@@ -133,6 +141,10 @@ REVIEWED, APPROVED = "partly-reviewed", "approved"
 # Register verification states from which the review layer becomes the text of a
 # page; the machine states of the register assert no reading of the scan.
 REVIEWED_STATUS = ("gesichtet", "abgenommen")
+
+# The German values stay in the register; the English TEI prose names them with
+# the labels the site shows through vocabLabel in docs/js/utils.js.
+REVIEW_STATUS_LABEL = {"gesichtet": "reviewed", "abgenommen": "accepted"}
 
 # A responsibility is declared only for a step that actually ran; the
 # verification statement therefore appears only in a file with a review layer,
@@ -187,6 +199,12 @@ def _esc(text: str) -> str:
     """Escape for element content and strip characters XML cannot carry."""
     clean = VALID_XML.sub("", text)
     return clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _readings(escaped: str) -> str:
+    """Encode the unclear-reading notation in an already escaped segment."""
+    escaped = GAP_MARK.sub('<gap reason="illegible"/>', escaped)
+    return UNCLEAR_MARK.sub(r"<unclear>\1</unclear>", escaped)
 
 
 def _att(text: str) -> str:
@@ -309,7 +327,7 @@ def _resp_stmts(
         steps.append(
             (
                 RESP_VERIFICATION,
-                "Page-level scholarly review and correction in the DoCTA viewer",
+                "Recorded review and text correction in the DoCTA viewer",
                 "DoCTA reviewer (initials in the revision log)",
                 None,
             )
@@ -418,11 +436,11 @@ def _editorial_decl(
         )
     elif reviewed:
         first = (
-            "Part of the pages of this file has been read against the"
-            " scan in the DoCTA viewer and marked gesichtet or abgenommen"
-            " there; the revision log names those pages one by one, and"
-            " the corrections made there are part of the text of those"
-            f" pages. {_REMAINDER[state]} The file is not yet a citable"
+            "Recorded reviews or text corrections affect part of this file;"
+            " the revision log names the affected pages and their state."
+            " A text correction alone does not establish review of every"
+            " line on that page. Saved corrections are part of the text."
+            f" {_REMAINDER[state]} The file is not yet a citable"
             " edition text."
         )
     elif doc.get("layer") == VLM_LAYER:
@@ -434,16 +452,6 @@ def _editorial_decl(
             " own. Nothing here has been read against the scan by a"
             " scholar, so the file is not a citable edition text."
         )
-        # A source without an export carries no page list, so the pipeline may
-        # hold an image reference for part of its pages only. Saying which part
-        # keeps the file from reading as the whole document.
-        covered, total = doc.get("covered"), doc.get("pages")
-        if covered and total and covered < total:
-            first += (
-                f" It covers {covered} of the {total} pages of the source,"
-                " the pages the pipeline holds an image reference for; the"
-                " remaining pages are untranscribed."
-            )
     elif doc.get("inventaria"):
         # Naming the origin is what keeps the declaration true: for a document
         # marked done in Transkribus the generic machine-transcription wording
@@ -472,10 +480,19 @@ def _editorial_decl(
             " machine-generated and scholarly review within DoCTA is still"
             " pending, so the file is not yet a citable edition text."
         )
+    # Coverage is independent of review: correcting one line cannot supply
+    # missing pages or turn a partial export into a complete source.
+    covered, total = doc.get("covered"), doc.get("pages")
+    if covered is not None and total and covered < total:
+        first += (
+            f" It covers {covered} of the {total} pages of the source;"
+            " the remaining pages have no transcription in this export."
+        )
     second = (
-        "Transcription is diplomatic: the wording and spelling of the"
-        " source are kept, nothing is normalised, expanded or corrected,"
-        " and lineation follows the source, one lb per written line."
+        "The generator preserves the effective reading and line order from"
+        " the page register, including saved corrections. It adds no spelling"
+        " normalization or abbreviation expansion. This does not establish"
+        " the accuracy or diplomatic fidelity of the input transcription."
     )
     out = [f"{indent}<editorialDecl>", f"{indent}  <p>{_esc(first)} {second}</p>"]
     if entities:
@@ -521,6 +538,7 @@ def _review(doc_id: int, register_dir: Path) -> dict:
                 "status": verification["status"],
                 "reviewer": verification.get("reviewer"),
                 "date": verification.get("date"),
+                "reason": verification.get("reason"),
             }
         )
         if latest := br.newest_review_run(page):
@@ -687,10 +705,14 @@ def _header(
     for page in review["pages"]:
         when = f' when="{_att(page["date"])}"' if page.get("date") else ""
         initials = page.get("reviewer") or "unnamed"
+        action = (
+            "text corrected" if page.get("reason") == "text-corrected" else "reviewed"
+        )
         out.append(
             f'      <change{when} who="#{RESP_VERIFICATION}" n="review">Page'
-            f" {page['pageNr']} reviewed in the DoCTA viewer by"
-            f" {_esc(initials)} (state): {page['status']}</change>"
+            f" {page['pageNr']} {action} in the DoCTA viewer by"
+            f" {_esc(initials)} (state):"
+            f" {REVIEW_STATUS_LABEL.get(page['status'], page['status'])}</change>"
         )
     out += [
         f'      <change n="transcription-summary" status="{stream}">'
@@ -743,9 +765,19 @@ def _zone_id(doc_id: int, page_nr: int, line_id: str) -> str:
 
 
 def _page_body(
-    page: dict, doc_id: int, anchors: dict, review_texts: dict | None = None
+    page: dict,
+    doc_id: int,
+    anchors: dict,
+    review_texts: dict | None = None,
+    machine: bool = False,
 ) -> list[str]:
-    """One pb per page and one ab per text region of the export."""
+    """One pb per page and one ab per text region of the export.
+
+    A line a reviewer excluded is no text of the edition and is left out. On a
+    machine transcription the brackets are the model's own uncertainty, which
+    is not edited as a finding; they become notation only in a line a
+    reviewer changed, since saving it adopts its marks.
+    """
     page_nr = page["pageNr"]
     pb = f'<pb n="{page_nr}"'
     has_surface = bool(page.get("iiif"))
@@ -755,6 +787,8 @@ def _page_body(
     for region in page.get("regions") or []:
         out.append(f'      <ab xml:id="{_att(_ab_id(doc_id, page_nr, region))}">')
         for line in region.get("lines") or []:
+            if line.get("excluded"):
+                continue
             text = _line_text(line, review_texts)
             if m := FOLIO_LINE.match(text):
                 out.append(f'        <milestone unit="folio" n="{_att(m.group(1))}"/>')
@@ -769,7 +803,11 @@ def _page_body(
                 if has_surface and (line.get("coords") or "").strip():
                     zone = _zone_id(doc_id, page_nr, line["id"])
                     lb = f'<lb facs="#{_att(zone)}"/>'
-                content = _line_content(text, anchors.get(line["id"]) or [])
+                content = _line_content(
+                    text,
+                    anchors.get(line["id"]) or [],
+                    readings=not machine or bool(line.get("corrected")),
+                )
                 out.append(f"        {lb}{content}")
         out.append("      </ab>")
     return out
@@ -786,7 +824,7 @@ def _line_text(line: dict, review_texts: dict | None = None) -> str:
     return (line.get("text") or "").strip()
 
 
-def _line_content(text: str, anchors: list[dict]) -> str:
+def _line_content(text: str, anchors: list[dict], readings: bool = False) -> str:
     """Line text with the entity anchors of that line wrapped inline.
 
     Escaping is safe by construction: every substring of the raw line passes
@@ -794,23 +832,25 @@ def _line_content(text: str, anchors: list[dict]) -> str:
     _att, and the element names come from ENTITY_ELEMENTS, so no raw character
     can escape into markup. Anchors are applied left to right and an anchor
     overlapping an already consumed span is dropped, which keeps the result
-    deterministic.
+    deterministic. With readings, every escaped segment also passes through
+    _readings, so an unclear mark split by an anchor boundary stays text.
     """
+    esc = (lambda part: _readings(_esc(part))) if readings else _esc
     if not anchors:
-        return _esc(text)
+        return esc(text)
     out, pos = [], 0
     for anchor in sorted(anchors, key=lambda a: a["start"]):
         if anchor["start"] < pos:
             continue
         element = anchor["element"]
         out += [
-            _esc(text[pos : anchor["start"]]),
+            esc(text[pos : anchor["start"]]),
             f'<{element} resp="#{RESP_ENTITY}" ref="{_att(anchor["ref"])}">',
-            _esc(text[anchor["start"] : anchor["end"]]),
+            esc(text[anchor["start"] : anchor["end"]]),
             f"</{element}>",
         ]
         pos = anchor["end"]
-    out.append(_esc(text[pos:]))
+    out.append(esc(text[pos:]))
     return "".join(out)
 
 
@@ -950,7 +990,12 @@ def document_xml(
     for page in pages:
         page_anchors = anchors.get(page["pageNr"]) or {}
         texts = review["texts"].get(page["pageNr"])
-        out += ["  " + line for line in _page_body(page, doc_id, page_anchors, texts)]
+        out += [
+            "  " + line
+            for line in _page_body(
+                page, doc_id, page_anchors, texts, doc.get("layer") == VLM_LAYER
+            )
+        ]
     out += ["      </div>", "    </body>", "  </text>", "</TEI>", ""]
     return "\n".join(out)
 

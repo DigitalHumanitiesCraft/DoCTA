@@ -6,13 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { useCachedFacsimiles } from './facsimile-fixtures.mjs';
 import { chromium } from 'playwright';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'docta-guide-browser-'));
 const DOC_ID = 11328300;
 const DOCS = path.join(REPO, 'docs');
-const guardedDirectories = ['pipeline/pages', 'pipeline/annotations', 'pipeline/reviews', 'pipeline/registry', 'pipeline/tags', 'docs/data/tei', 'docs/data/entities', 'docs/data/transcriptions'];
+const guardedDirectories = ['pipeline/pages', 'pipeline/annotations', 'pipeline/reviews', 'pipeline/registry', 'docs/data/tei', 'docs/data/entities', 'docs/data/transcriptions'];
 const storedFiles = directory => fs.existsSync(directory) ? fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? storedFiles(path.join(directory, entry.name)) : [path.join(directory, entry.name)]) : [];
 const protectedPaths = [...new Set([...guardedDirectories.flatMap(relative => storedFiles(path.join(REPO, relative))),
   path.join(REPO, 'pipeline/pages', `${DOC_ID}.json`),
@@ -27,7 +28,7 @@ function copy(relative) {
   fs.cpSync(path.join(REPO, relative), destination, { recursive: true });
 }
 for (const item of fs.readdirSync(DOCS, { withFileTypes: true })) {
-  if (item.name !== 'data' && item.name !== 'knowledge') copy(`docs/${item.name}`);
+  if (item.name !== 'data') copy(`docs/${item.name}`);
 }
 for (const item of fs.readdirSync(path.join(DOCS, 'data'), { withFileTypes: true })) {
   if (item.isFile()) copy(`docs/data/${item.name}`);
@@ -36,6 +37,8 @@ for (const relative of [
   `docs/data/transcriptions/${DOC_ID}.json`, `docs/data/entities/${DOC_ID}.json`,
   'docs/data/pipeline/register_summary.json', `pipeline/pages/${DOC_ID}.json`,
 ]) copy(relative);
+const effectiveText = `docs/data/pipeline/transcriptions/${DOC_ID}.json`;
+if (fs.existsSync(path.join(REPO, effectiveText))) copy(effectiveText);
 
 // Every writable handler path is rooted in the copy, including paths unused by
 // the current checks. br.DATA also keeps transcription reads inside the copy.
@@ -53,7 +56,6 @@ handler.data_dir = root / 'docs' / 'data'
 handler.register_dir = root / 'pipeline' / 'pages'
 handler.review_dir = root / 'pipeline' / 'reviews'
 handler.annotation_dir = root / 'pipeline' / 'annotations'
-handler.tag_dir = root / 'pipeline' / 'tags'
 handler.token = 'isolated-browser-fixture'
 server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
 print(server.server_port, flush=True)
@@ -76,6 +78,7 @@ const port = await new Promise((resolve, reject) => {
 const BASE = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await useCachedFacsimiles(page.context());
 const errors = [];
 const machineRequests = [];
 page.on('request', request => { if (/\/data\/entities\/|\/api\/annotations(?:\/|$)/.test(request.url())) machineRequests.push(request.url()); });
@@ -167,7 +170,12 @@ async function selectText(entity, kind = 'person', route = 'toolbar') {
 }
 async function screenshot(name, narrow = false) {
   await page.setViewportSize(narrow ? { width: 640, height: 800 } : { width: 1280, height: 900 });
-  await page.evaluate(zoom => { document.documentElement.style.zoom = zoom; }, narrow ? '2' : '');
+  // Browser zoom fires resize; the CSS zoom standing in for it here does not,
+  // so the helper fires it, or open surfaces keep their unzoomed geometry.
+  await page.evaluate(zoom => {
+    document.documentElement.style.zoom = zoom;
+    window.dispatchEvent(new Event('resize'));
+  }, narrow ? '2' : '');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name} has no horizontal overflow`);
   await page.screenshot({ path: path.join(output, name), fullPage: false });
 }
@@ -200,7 +208,8 @@ try {
   await page.goto(`${BASE}/guide.html`, { waitUntil: 'networkidle' });
   check(await page.locator('#guide-local').isVisible() && await page.locator('#guide-online').isHidden(),
     'real local guide shows the working example instead of online setup guidance');
-  check(await page.locator('[aria-current="page"]').textContent() === 'Anleitung', 'guide navigation identifies current page');
+  check(await page.locator('#main-nav [aria-current="page"]').getAttribute('href') === 'guide.html', 'guide navigation identifies current page');
+  check(await page.locator('section[aria-labelledby="launch"] #pull').count() === 1, 'guide asks to pull the latest version before each session');
   for (const href of await page.locator('.guide-sections a').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
     check(await page.locator(href).count() === 1, `guide section ${href} exists`);
   }
@@ -262,6 +271,13 @@ try {
   await page.locator(`#annotation-workspace`).waitFor();
   check(await mentionForm.locator('[name="entryId"]').inputValue() === entry.id && await page.locator('#annotation-workspace-title').textContent() === person.text,
     'Index backlink opens the saved occurrence editor');
+  check(await page.evaluate(id => {
+    const mark = document.querySelector(`[data-mention-id="${id}"]`).getBoundingClientRect();
+    const pane = document.getElementById('transcription-container').closest('.transcription-workspace')
+      ?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
+    return mark.top >= Math.max(0, pane.top) && mark.bottom <= Math.min(innerHeight, pane.bottom);
+  }, mention.id) && await page.evaluate(() => document.getElementById('mention-form').contains(document.activeElement)),
+  'Index backlink scrolls the passage into view and moves focus into the occurrence');
   await mentionForm.locator('[name="reviewer"]').fill('QA');
   await page.locator('#mention-note summary').click();
   await mentionForm.locator('[name="note"]').fill('QA');
@@ -280,7 +296,7 @@ try {
   await saveCorrection(`${originalText} [QA]`, person.lineId);
   await saveCorrection(originalText, person.lineId);
   if (await page.locator('#btn-review').getAttribute('aria-pressed') === 'true') await page.locator('#btn-review').click();
-  check(await page.locator('#btn-review').getAttribute('aria-pressed') === 'false', 'Bearbeiten switches off before further annotation');
+  check(await page.locator('#btn-review').getAttribute('aria-pressed') === 'false', 'Edit switches off before further annotation');
   await selectText(person);
   check(await mentionForm.isVisible(), 'annotation selection works after correction and restoration');
   check(machineRequests.length === 0, 'walkthrough loads no machine annotation suggestions');

@@ -1,13 +1,15 @@
-import { initNav, initBanner } from './app.js?v=20260921-ui';
+import { initNav, initBanner } from './app.js?v=20261020-en';
 import { loadJSON } from './data-loader.js';
 import { getParams, setParams, escapeHTML, escapeAttr,
-         lsGet, lsSet } from './utils.js';
+         lsGet, lsSet, catLabel, vocabLabel, formatDate } from './utils.js';
 import { createTeiView, renderReading,
-         renderTranscription } from './viewer-render.js?v=20260921-ui';
-import { createReviewView } from './viewer-review.js?v=20260921-corrections';
+         renderTranscription } from './viewer-render.js?v=20261020-readings';
+import { createReviewView } from './viewer-review.js?v=20261020-readings';
 import { createLocalEditor } from './viewer-local.js';
-import { createRegistryEditor } from './viewer-registry.js';
+import { createRegistryEditor } from './viewer-registry.js?v=20261020-accept';
 import { createAnnotationWorkspace } from './viewer-annotation-workspace.js';
+import { createTextStatus, editionUrl, pageProgress } from './viewer-status.js?v=20261020-progress';
+import { STATUS_DETAILS, PROGRESS } from './strings.js';
 import { imageDocument } from './source-images.js';
 
 initNav('viewer');
@@ -17,6 +19,7 @@ const annotationWorkspace = createAnnotationWorkspace();
 
 let viewer = null;
 let imageKey = null;
+let imageUrl = null;
 let currentDoc = null;
 let currentPage = 0;
 let viewMode = 'synopsis';
@@ -29,112 +32,48 @@ const transcriptionContainer = document.getElementById('transcription-container'
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Which text layer the reader is looking at: human-corrected pages are the
-// ones marked DONE in Transkribus, everything else is the unrevised HTR layer.
-function provenanceState(docId) {
-  if (currentDoc?.imageOnly) return null;
-  const reg = registerByDocId.get(Number(docId));
-  if (!reg || typeof reg.pages_total !== 'number' || !reg.pages_total) return null;
-  const done = typeof reg.done_pages === 'number' ? reg.done_pages : 0;
-  const total = reg.pages_total;
-  // Name who corrected: for the attributed documents that work is the
-  // Inventaria project's, and "human-corrected" must not leave it open.
-  const by = reg.transcription_by === 'Inventaria' ? ' by the Inventaria project' : '';
-  // A document Transkribus holds no text for was transcribed by DoCTA
-  // itself; naming the Transkribus HTR layer here would be wrong.
-  if (reg.transcription_source === 'vlm') {
-    return {
-      state: 'machine',
-      label: 'Maschinentranskription von DoCTA',
-      title: 'Unrevised transcription produced by the DoCTA pipeline with a ' +
-             'vision-language model. Transkribus holds no transcription of this ' +
-             'source, and no page has been read against the scan by a scholar',
-    };
-  }
-  if (done >= total) {
-    return {
-      state: 'human',
-      label: `Textquelle ${by ? 'Inventaria, korrigiert' : 'Transkribus, korrigiert'}`,
-      title: `All ${total} pages corrected${by} and marked done in Transkribus`,
-    };
-  }
-  if (done > 0) {
-    return {
-      state: 'partial',
-      label: `Textquelle teilweise korrigiert (${done}/${total} Seiten)`,
-      title: `${done} of ${total} pages corrected${by} and marked done in Transkribus, ` +
-             'the remaining pages are the unrevised Transkribus HTR layer',
-    };
-  }
-  // Absence of the done status documents nothing about actual correction
-  // work; the chip states the origin and what the status does not record.
-  return {
-    state: 'machine',
-    label: 'Transkribus HTR, Korrektur nicht verzeichnet',
-    title: 'Text layer exported from Transkribus. No page of this document ' +
-           'is marked done there, so no human correction is documented; the ' +
-           'text may have been worked on without the status being set',
-  };
-}
+const textStatus = createTextStatus({
+  group: document.getElementById('text-status'),
+  pill: document.getElementById('doc-provenance'),
+  credit: document.getElementById('doc-edition-link'),
+  details: document.getElementById('text-status-details'),
+});
 
-function provenanceChip(docId) {
-  const prov = provenanceState(docId);
-  if (!prov) return '';
-  const reg = registerByDocId.get(Number(docId));
-  const url = reg?.edition_url || 'https://www.inventaria.at/';
-  if (reg?.transcription_by === 'Inventaria' && /^https?:\/\//i.test(url)) {
-    return `<a class="prov-chip prov-chip--${prov.state}" id="doc-provenance"` +
-      ` href="${escapeAttr(url)}" target="_blank" rel="noopener"` +
-      ` title="${escapeAttr(prov.title)}. Originaledition öffnen">${escapeHTML(prov.label)}</a>`;
-  }
-  return `<span class="prov-chip prov-chip--${prov.state}" id="doc-provenance"` +
-         ` title="${escapeAttr(prov.title)}">${escapeHTML(prov.label)}</span>`;
-}
-
-// Source provenance is shown separately; a correction draft is no review verdict.
-function updateDraftBadge() {
-  const badge = document.getElementById('draft-badge');
-  const pending = currentDoc && review.hasDraft;
-  badge.hidden = !pending;
-  badge.textContent = 'Ungespeicherte Änderungen';
-  badge.title = 'Die aktuelle Textkorrektur ist noch nicht gespeichert.';
+// The pill states the document's attribution and the current page's state in
+// one place; an unsaved draft takes it over until it is saved or discarded.
+function updateTextStatus() {
+  textStatus.update({
+    doc: currentDoc,
+    reg: currentDoc ? registerByDocId.get(Number(currentDoc.docId)) : null,
+    pageNr: currentPageNr(),
+    scope: viewMode === 'synopsis' ? 'page' : 'document',
+    dirty: Boolean(currentDoc) && review.hasDraft,
+  });
 }
 
 function renderDocMeta(docId) {
   const source = sourceByDocId.get(Number(docId));
   const reg = registerByDocId.get(Number(docId));
-  const title = source?.titel || currentDoc?.title || 'Quelle';
+  const title = source?.titel || currentDoc?.title || 'Source';
   document.getElementById('source-title').textContent = title;
-  document.getElementById('source-shelfmark').textContent = source?.signatur || 'Nicht verzeichnet';
-  const rawDate = source?.datierung?.raw || '';
-  const date = /^\d{4}\.\d{2}\.\d{2}$/.test(rawDate)
-    ? rawDate.split('.').reverse().join('.') : rawDate;
-  document.getElementById('source-date').textContent = date || 'Nicht verzeichnet';
+  document.getElementById('source-shelfmark').textContent = source?.signatur || 'Not recorded';
+  const date = source?.datierung ? formatDate(source.datierung) : '';
+  document.getElementById('source-date').textContent = date || 'Not recorded';
   const field = (label, value) => value
     ? '<div><dt>' + escapeHTML(label) + '</dt><dd>' + escapeHTML(String(value)) + '</dd></div>' : '';
-  let details = field('Titel', title) + field('Signatur', source?.signatur) +
-    field('Datierung', date) + field('Archiv', 'Tiroler Landesarchiv') +
-    field('Quellentyp', source?.kategorie) + field('Archivalische Einheit', source?.art) +
-    field('Transkriptionsprojekt', reg?.transcription_by || source?.transkribiert) +
-    field('Transkribus-Dokument', docId);
-  let attribution = '';
-  if (reg?.transcription_by === 'Inventaria') {
-    const url = reg.edition_url || 'https://www.inventaria.at/';
-    // Only web links from the source register may become navigable metadata.
-    if (/^https?:\/\//i.test(url)) {
-      attribution = '<a class="doc-meta__edition" href="' + escapeAttr(url) +
-        '" target="_blank" rel="noopener">Edition von Inventaria</a>';
-      details += '<div><dt>Originaledition</dt><dd>' + attribution + '</dd></div>';
-    }
+  let details = field('Title', title) + field('Shelfmark', source?.signatur) +
+    field('Date', date) + field('Archive', 'Tyrolean State Archives') +
+    field('Source type', source?.kategorie && catLabel(source.kategorie)) +
+    field('Archival unit', source?.art && vocabLabel('archivalUnit', source.art)) +
+    field('Transcription project', reg?.transcription_by || source?.transkribiert) +
+    field('Transkribus document', docId);
+  const url = editionUrl(reg);
+  if (url) {
+    details += '<div><dt>Original edition</dt><dd><a class="doc-meta__edition" href="' +
+      escapeAttr(url) + '" target="_blank" rel="noopener">' +
+      escapeHTML(STATUS_DETAILS.editionLink) + '</a></dd></div>';
   }
   document.getElementById('source-details').innerHTML = details;
-  const provenance = currentDoc?.provenance;
-  const coverage = provenance && provenance.pagesTranscribed < provenance.pagesInDocument
-    ? '<span>' + escapeHTML(String(provenance.pagesTranscribed)) + ' von ' +
-      escapeHTML(String(provenance.pagesInDocument)) + ' Seiten transkribiert</span>' : '';
-  const meta = document.getElementById('doc-meta');
-  meta.innerHTML = provenanceChip(docId) + coverage;
-  meta.hidden = false;
 }
 
 function initOSD() {
@@ -243,6 +182,26 @@ document.addEventListener('pointerup', (e) => {
 });
 document.addEventListener('pointercancel', () => { pendingZone = null; });
 
+// Transkribus scales full/max down to its maximum area, while PAGE coordinates
+// address the original scan; info.json names the original size. Until it
+// arrives, or where it fails, the loaded size stands in, which is exact for
+// every image under that limit.
+const originalSizes = new Map();
+function originalSize(url) {
+  const info = url.replace(/\/full\/[^/]+\/[^/]+\/default\.\w+$/, '/info.json');
+  if (info === url) return null;
+  if (!originalSizes.has(info)) {
+    originalSizes.set(info, null);
+    fetch(info).then(response => (response.ok ? response.json() : null)).then(data => {
+      if (!(Number.isFinite(data?.width) && Number.isFinite(data?.height) &&
+        data.width > 0 && data.height > 0)) return;
+      originalSizes.set(info, { x: data.width, y: data.height });
+      if (imageUrl === url) buildLineOverlay();
+    }).catch(() => {});
+  }
+  return originalSizes.get(info);
+}
+
 function buildLineOverlay() {
   clearLineOverlay();
   if (!viewer || viewMode !== 'synopsis' || !currentDoc) return;
@@ -257,7 +216,8 @@ function buildLineOverlay() {
 
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'line-overlay');
-  svg.setAttribute('viewBox', `0 0 ${size.x} ${size.y}`);
+  const coords = originalSize(imageUrl) || size;
+  svg.setAttribute('viewBox', `0 0 ${coords.x} ${coords.y}`);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
   let count = 0;
@@ -286,9 +246,13 @@ function buildLineOverlay() {
   lineOverlayEl = svg;
 }
 
+// The tooltip names what the next press does; the accessible name stays
+// constant and aria-pressed carries the state.
 function setLineRegions(on) {
   showLineRegions = on;
-  document.getElementById('btn-line-regions').setAttribute('aria-pressed', String(on));
+  const button = document.getElementById('btn-line-regions');
+  button.setAttribute('aria-pressed', String(on));
+  button.title = `${on ? 'Hide' : 'Show'} line regions (L)`;
   lineOverlayEl?.classList.toggle('line-overlay--visible', on);
 }
 
@@ -301,6 +265,7 @@ function loadImage(iiifUrl) {
     return;
   }
   imageKey = key;
+  imageUrl = iiifUrl;
   clearLineOverlay();
   document.getElementById('image-focus').value = 'spread';
   viewer.addOnceHandler('open', () => fitView(true));
@@ -352,7 +317,9 @@ function toggleFullscreen() {
 }
 
 document.addEventListener('fullscreenchange', () => {
-  btnFullscreen.setAttribute('aria-pressed', String(document.fullscreenElement === panel));
+  const on = document.fullscreenElement === panel;
+  btnFullscreen.setAttribute('aria-pressed', String(on));
+  btnFullscreen.title = on ? 'Leave full screen' : 'Show the facsimile in full screen';
 });
 
 // === Transcription text size ===
@@ -403,7 +370,6 @@ const review = createReviewView({
   exportBtn: document.getElementById('btn-review-export'),
   clearBtn: document.getElementById('btn-review-clear'),
   saveBtn: document.getElementById('btn-review-save'),
-  meta: document.getElementById('doc-meta'),
 }, {
   getContext: () => ({
     docId: currentDoc ? Number(currentDoc.docId) : null,
@@ -412,10 +378,9 @@ const review = createReviewView({
     revision: currentDoc?.revision,
     reviewState: currentDoc?.reviewState,
   }),
-  markText: text => text,
   rerenderPage: renderPage,
   local,
-  onDraftChange: updateDraftBadge,
+  onDraftChange: updateTextStatus,
   onSaved: (doc) => {
     currentDoc = doc;
     registry.load();
@@ -434,6 +399,13 @@ document.getElementById('btn-review').addEventListener('click', event => {
   if (!canNavigate()) { event.preventDefault(); event.stopImmediatePropagation(); }
 }, { capture: true });
 
+// A document DoCTA transcribed itself carries the model's brackets, which are
+// not editorial notation until a reviewer saves the line.
+function isMachineText() {
+  return currentDoc != null &&
+    registerByDocId.get(Number(currentDoc.docId))?.transcription_source === 'vlm';
+}
+
 // One page of the synopsis. The coupling with the image overlay is keyed on
 // the rendered lines, so a fresh page starts with no line held on either side.
 function renderPage(pageNr) {
@@ -441,28 +413,18 @@ function renderPage(pageNr) {
   linkedLineId = null;
   renderTranscription(transcriptionContainer, currentDoc, pageNr, {
     corrections: review.corrections(pageNr),
-    markText: text => text,
+    machine: isMachineText(),
   });
   review.applyMode();
   registry.render();
   if (currentDoc.imageOnly) {
-    transcriptionContainer.textContent = 'Für dieses Digitalisat liegt keine Transkription vor.';
+    const note = document.createElement('p');
+    note.className = 'loading';
+    note.dataset.testid = 'no-transcription';
+    note.textContent = 'No transcription is available for this digitised image.';
+    transcriptionContainer.replaceChildren(note);
   }
-  const provenance = currentDoc.pages.find(page => page.pageNr === pageNr)?.provenance;
-  const provenanceElement = document.getElementById('page-provenance');
-  const displayDate = value => {
-    const date = new Date(value);
-    if (Number.isNaN(date.valueOf())) return value;
-    return new Intl.DateTimeFormat('de-AT', { dateStyle: 'short', ...(value.includes('T') ? { timeStyle: 'short' } : {}) }).format(date);
-  };
-  const origins = provenance?.originalRuns.filter(run => run.id === provenance.originalRunId) || [];
-  const summary = provenance ? [
-    ...origins.map(run => `Transkription ${run.model || (run.source === 'transkribus' ? 'Transkribus, Modell nicht dokumentiert' : 'Modell nicht dokumentiert')}${run.date ? ' (' + displayDate(run.date) + ')' : ''}`),
-    ...provenance.humanCorrections.map(run => `Textkorrektur ${run.reviewer || 'Kürzel nicht dokumentiert'}${run.timestamp ? ' (' + displayDate(run.timestamp) + ')' : ''}`),
-  ].join('. ') : '';
-  provenanceElement.innerHTML = provenance ? `<details><summary>${escapeHTML(summary)}</summary><dl>` +
-    origins.map(run => `<dt>Transkriptionslauf</dt><dd>${escapeHTML([run.id, run.date, run.prompt, run.prompt_hash].filter(Boolean).join(', '))}</dd>`).join('') +
-    provenance.humanCorrections.map(run => `<dt>Textkorrektur ${escapeHTML(run.reviewer || '')}</dt><dd><time datetime="${escapeAttr(run.timestamp || '')}">${escapeHTML(run.timestamp || 'Zeitpunkt nicht dokumentiert')}</time></dd>`).join('') + '</dl></details>' : '';
+  updateTextStatus();
 }
 
 const tei = createTeiView(transcriptionContainer, {
@@ -505,12 +467,52 @@ function updatePager() {
   pageInput.value = String(currentPageNrOr(currentPage + 1));
   pageInput.max = String(currentDoc.pages[currentDoc.pages.length - 1]?.pageNr ??
                          currentDoc.pages.length);
+  // pages[] can be shorter than the document: a DoCTA transcription holds the
+  // pages a model run transcribed, an image-only source its first image.
   const total = currentDoc.provenance?.pagesInDocument || currentDoc.pages.length;
-  document.getElementById('page-total').textContent = total === currentDoc.pages.length
-    ? `/ ${total}` : `/ ${total} (${currentDoc.pages.length} verfügbar)`;
+  const held = currentDoc.pages.length;
+  const what = currentDoc.imageOnly ? (held === 1 ? 'image available' : 'images available') : 'transcribed';
+  document.getElementById('page-total').textContent = total === held
+    ? `/ ${total}` : `/ ${total}, ${held} ${what}`;
   document.getElementById('btn-prev-page').disabled = currentPage === 0;
   document.getElementById('btn-next-page').disabled = currentPage === currentDoc.pages.length - 1;
+  renderProgress();
 }
+
+// Above this many pages the dots no longer read as pages; the count stays.
+const PROGRESS_DOTS_MAX = 80;
+
+/** Work progress: the count in the source header and one dot per held page. */
+function renderProgress() {
+  const progress = pageProgress(currentDoc, registerByDocId.get(Number(currentDoc.docId)));
+  const count = document.getElementById('doc-progress');
+  count.hidden = !progress.transcribed;
+  document.getElementById('doc-progress-count').textContent =
+    PROGRESS.count(progress.corrected, progress.transcribed);
+  const strip = document.getElementById('page-progress');
+  strip.hidden = !progress.transcribed || progress.states.length < 2 ||
+    progress.states.length > PROGRESS_DOTS_MAX;
+  if (strip.hidden) { strip.replaceChildren(); return; }
+  // The pager stays the keyboard route; the dots add a pointer shortcut and
+  // a visible overview, so they take no tab stop of their own.
+  strip.replaceChildren(...progress.states.map((page, idx) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.tabIndex = -1;
+    dot.className = 'page-progress__dot';
+    dot.dataset.state = page.state;
+    dot.dataset.index = String(idx);
+    dot.title = page.label;
+    dot.setAttribute('aria-label', page.label);
+    if (idx === currentPage) dot.setAttribute('aria-current', 'page');
+    return dot;
+  }));
+}
+
+document.getElementById('page-progress').addEventListener('click', (e) => {
+  const dot = e.target.closest('.page-progress__dot');
+  if (dot) setPage(Number(dot.dataset.index));
+});
 
 function syncParams() {
   setParams({
@@ -542,17 +544,24 @@ function syncImageOnly() {
   document.getElementById('btn-review').hidden = imageOnly || viewMode !== 'synopsis';
   if (imageOnly) document.getElementById('review-bar').hidden = true;
   document.getElementById('btn-more').hidden = imageOnly;
+  syncReadOnlyHint();
+}
+
+// Pages and a plain static preview cannot write; the hint names that state
+// instead of leaving the missing annotation controls unexplained.
+function syncReadOnlyHint() {
+  document.getElementById('readonly-hint').hidden = local.enabled || Boolean(currentDoc?.imageOnly);
 }
 
 // Renders whatever the current mode shows, from the page the mode still holds
 function renderCurrentView() {
   if (!currentDoc) return;
-  updateDraftBadge();
+  updateTextStatus();
   updateTeiDownload();
   if (viewMode === 'synopsis') { setPage(currentPage); return; }
   updatePager();
   syncParams();
-  if (viewMode === 'reading') renderReading(transcriptionContainer, currentDoc);
+  if (viewMode === 'reading') renderReading(transcriptionContainer, currentDoc, isMachineText());
   else tei.render(currentDoc.docId);
   registry.render();
   review.sync();
@@ -567,7 +576,7 @@ function setView(mode, pageIdx) {
   const isSynopsis = viewMode === 'synopsis';
   document.getElementById('btn-view-synopsis').hidden = isSynopsis;
   document.getElementById('btn-review').hidden = !isSynopsis;
-  document.getElementById('text-view-title').textContent = isSynopsis ? 'Transkription' : viewMode === 'tei' ? 'TEI' : 'Lesetext';
+  document.getElementById('text-view-title').textContent = isSynopsis ? 'Transcription' : viewMode === 'tei' ? 'TEI' : 'Reading text';
   document.body.dataset.view = viewMode;
   document.getElementById('facsimile-panel').setAttribute('aria-hidden', String(!isSynopsis));
   for (const v of VIEWS) {
@@ -575,7 +584,7 @@ function setView(mode, pageIdx) {
   }
   // Reading and TEI have no facsimile; the overlay is rebuilt on the way back
   if (!isSynopsis) clearLineOverlay();
-  updateDraftBadge();
+  updateTextStatus();
   updateTeiDownload();
 
   if (!currentDoc) {
@@ -641,7 +650,7 @@ document.getElementById('btn-edition-build').addEventListener('click', async (ev
   const status = document.getElementById('local-edition-status');
   const date = document.getElementById('edition-date');
   if (review.hasDraft) {
-    status.textContent = 'Bitte die Textänderungen zuerst speichern oder verwerfen.';
+    status.textContent = 'Please save or discard the text changes first.';
     return;
   }
   if (!date.reportValidity()) return;
@@ -649,10 +658,10 @@ document.getElementById('btn-edition-build').addEventListener('click', async (ev
   try {
     await local.build(date.value, [Number(currentDoc.docId)]);
     tei.invalidate();
-    status.textContent = 'Editionsausgabe aus dem gespeicherten Text aktualisiert und geprüft.';
+    status.textContent = 'Edition output updated from the saved text and validated.';
     if (viewMode === 'tei') renderCurrentView();
   } catch (error) {
-    status.textContent = `Ausgabe nicht aktualisiert: ${error.message}`;
+    status.textContent = `Output not updated: ${error.message}`;
   } finally { button.disabled = false; }
 });
 document.getElementById('btn-next-page').addEventListener('click', () => setPage(currentPage + 1));
@@ -680,14 +689,16 @@ document.getElementById('btn-view-tei').addEventListener('click', () => {
 transcriptionContainer.addEventListener('click', (e) => {
   const mark = e.target.closest('.reading-page__mark');
   if (mark) { setView('synopsis', Number(mark.dataset.index)); return; }
-  if (!review.on || e.target.closest('.transcription__line-edit')) return;
-  review.beginEdit(e.target.closest('.transcription__line[data-line-id]'));
+  if (!review.on || e.target.closest('.transcription__line-editor')) return;
+  const line = e.target.closest('.transcription__line[data-line-id]');
+  if (e.target.closest('.transcription__line-restore')) { review.restoreLine(line); return; }
+  review.beginEdit(line);
 });
 
 // Enter opens the line under the caret for correction; the input handles the rest
 transcriptionContainer.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || !review.on) return;
-  if (e.target.closest('.transcription__line-edit')) return;
+  if (e.target.closest('.transcription__line-editor, .transcription__line-restore')) return;
   const line = e.target.closest('.transcription__line[data-line-id]');
   if (!line) return;
   e.preventDefault();
@@ -726,7 +737,8 @@ pageInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); commitPageInput(); }
 });
 
-// Shortcuts are documented on the buttons via title/aria-label
+// Shortcuts are documented in the button tooltips; a change here changes
+// the title attributes in viewer.html and setLineRegions with it.
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
@@ -742,7 +754,9 @@ document.addEventListener('keydown', (e) => {
     case '+': case '=': zoomBy(1.4); break;
     case '-': zoomBy(1 / 1.4); break;
     case '0': showWholePage(); break;
-    case 'r': case 'R': rotateBy(90); break;
+    // Shift selects the direction rather than the letter case, so Caps Lock
+    // does not reverse the rotation.
+    case 'r': case 'R': rotateBy(e.shiftKey ? -90 : 90); break;
     case 'l': case 'L': setLineRegions(!showLineRegions); break;
     default: return;
   }
@@ -759,10 +773,11 @@ async function init() {
     await local.init();
     if (local.enabled && local.version) {
       const version = document.createElement('p');
-      version.textContent = `Arbeitsedition ${local.version}`;
+      version.textContent = `Working edition ${local.version}`;
       document.getElementById('viewer-more').append(version);
     }
     document.getElementById('local-edition-bar').hidden = !local.enabled;
+    syncReadOnlyHint();
     document.getElementById('edition-date').value = new Date().toISOString().slice(0, 10);
     const [mapping, sources, register, collection] = await Promise.all([
       loadJSON('data/source_mapping.json'),
@@ -834,5 +849,11 @@ for (const [buttonId, dialogId] of [
     dialog.showModal();
   });
   dialog.querySelector('[data-close-dialog]').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => button.focus());
+  // The browser restores focus on close itself; the close event arrives later,
+  // so refocus only when focus was left nowhere, never pull it back from a
+  // control the user has moved to meanwhile.
+  dialog.addEventListener('close', () => {
+    const active = document.activeElement;
+    if (!active || active === document.body || dialog.contains(active)) button.focus();
+  });
 }

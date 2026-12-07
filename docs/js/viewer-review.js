@@ -9,11 +9,15 @@
  * reader is in comes from the getContext callback the page supplies.
  */
 
-import { escapeHTML, lsGet, lsSet } from './utils.js';
+import { lsGet, lsSet } from './utils.js';
+import { fillLine, lineState } from './viewer-render.js?v=20261020-readings';
+import { markUnclear } from './readings.js';
+import { READINGS } from './strings.js';
 
 const REVIEWER_KEY = 'docta-review-reviewer';
 const LEGACY_STATUS = new Set(['gesichtet', 'abgenommen']);
-const CORRECTION_REASONS = new Set(['text-corrected', 'review-reopened-after-text-change']);
+// Persisted reasons that justify a correction claim; the text status reads them too.
+export const CORRECTION_REASONS = new Set(['text-corrected', 'review-reopened-after-text-change']);
 // Shape version of the stored draft. Raise it when the store no longer
 // satisfies what loadReview() keeps, so a stale draft is dropped instead of
 // being exported against the contract.
@@ -71,26 +75,31 @@ function prunePage(store, pageNr) {
  * @param {{
  *   bar: HTMLElement, toggle: HTMLElement, initials: HTMLInputElement,
  *   hint: HTMLElement, exportBtn: HTMLElement, clearBtn: HTMLElement,
- *   saveBtn: HTMLElement, meta: HTMLElement
+ *   saveBtn: HTMLElement
  * }} els
  * @param {{
  *   getContext: () => { docId: number|null, pageNr: number|null, viewMode: string },
- *   markText: (escaped: string) => string,
  *   rerenderPage: (pageNr: number) => void
  * }} opts
  */
-export function createReviewView(els, { getContext, markText, rerenderPage, local, onSaved, onDraftChange }) {
+export function createReviewView(els, { getContext, rerenderPage, local, onSaved, onDraftChange }) {
   let reviewMode = false;
   let saving = false;
   let visibleDocId = null;
+  let activeEdit = null;
   const drafts = new Map();
+  // The state attribute lets tests and styles tell outcomes apart without reading the wording.
+  const setHint = (text, state = '') => {
+    els.hint.textContent = text;
+    els.hint.dataset.state = state;
+  };
 
   function saveReview(store) {
     drafts.set(store.docId, store);
     if (!lsSet(reviewKey(store.docId), JSON.stringify(store))) {
-      els.hint.textContent = 'Der Browserentwurf konnte nicht gespeichert werden. Diesen Tab offen lassen und die Änderungen lokal speichern oder jetzt exportieren.';
+      setHint('The browser draft could not be stored. Keep this tab open and save the changes locally or export them now.');
     } else {
-      els.hint.textContent = 'Änderungen als Browserentwurf gesichert. Noch nicht lokal gespeichert.';
+      setHint('Changes kept as a browser draft. Not yet saved locally.');
     }
     onDraftChange();
   }
@@ -106,7 +115,7 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     if (initialsValue().length >= 2) return true;
     els.initials.classList.add('is-missing');
     els.initials.focus();
-    els.hint.textContent = 'Vor einer Korrektur zwei bis vier Initialen eingeben.';
+    setHint('Enter two to four initials before correcting.');
     return false;
   }
 
@@ -167,25 +176,7 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    els.hint.textContent = 'Review exportiert. Die Datei kann nun in die Pipeline übernommen werden.';
-  }
-
-  /** Only a persisted correction reason justifies a correction claim. */
-  function updateReviewChip() {
-    const { pageNr, viewMode } = getContext();
-    els.meta.querySelector('#review-chip')?.remove();
-    if (viewMode !== 'synopsis' || pageNr == null) return;
-    const savedPage = getContext().reviewState?.[String(pageNr)];
-    if (!CORRECTION_REASONS.has(savedPage?.reason)) return;
-    const who = savedPage.reviewer || '';
-    const date = savedPage.date || '';
-    const chip = document.createElement('span');
-    chip.id = 'review-chip';
-    chip.className = 'prov-chip prov-chip--review';
-    chip.textContent = 'Lokal korrigiert';
-    chip.title = `Textkorrektur lokal gespeichert${who ? ` von ${who}` : ''}${date ? ` am ${date}` : ''}.`;
-    els.meta.appendChild(chip);
-    els.meta.hidden = false;
+    setHint('Draft exported. The file can now be taken into the pipeline.');
   }
 
   /** Editable lines get a tab stop only while review mode is on */
@@ -202,9 +193,9 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     const { docId, viewMode } = getContext();
     if (visibleDocId !== docId) {
       visibleDocId = docId;
-      els.hint.textContent = draft(docId) ? 'Browserentwurf wiederhergestellt. Noch nicht lokal gespeichert.' : '';
+      setHint(draft(docId) ? 'Browser draft restored. Not yet saved locally.' : '');
       if (local.enabled && draft(docId) && draft(docId).baseRevision !== getContext().revision) {
-        els.hint.textContent = 'Der wiederhergestellte Entwurf beruht auf einer älteren Fassung. Vor dem Verwerfen exportieren und den aktuellen Text erneut prüfen.';
+        setHint('The restored draft is based on an older version. Export it before discarding and check the current text again.');
       }
     }
     const isSynopsis = viewMode === 'synopsis';
@@ -215,95 +206,131 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     for (const control of [els.initials, els.clearBtn]) control.disabled = saving;
     els.bar.hidden = !(reviewMode && isSynopsis);
     if (!els.bar.hidden && !els.hint.textContent) {
-      els.hint.textContent = 'Eine Zeile anklicken, um ihre Transkription zu korrigieren.';
+      setHint('Click a line to correct its transcription.');
     }
     applyReviewMode();
-    updateReviewChip();
   }
 
   function setReviewMode(on) {
     reviewMode = on;
-    els.hint.textContent = '';
+    setHint('');
     syncReviewUI();
     if (on && !els.bar.hidden && initialsValue().length < 2) els.initials.focus();
   }
 
   /**
-   * One line after a correction, in the same shape renderTranscription gives
-   * it. Only this line is touched: a full re-render would detach the element
-   * whose blur committed the edit, and the click that caused the blur would
-   * land in a dropped subtree instead of opening the next line.
+   * Record a line's reading and, where given, whether it is deleted. Only this
+   * line is redrawn: a full re-render would detach the element whose blur
+   * committed the edit, and the click that caused the blur would land in a
+   * dropped subtree instead of opening the next line. A draft equal to the
+   * saved line is withdrawn; the excluded flag is written only where it
+   * differs from the saved state, which the save then carries over.
    */
-  function updateLineEl(lineEl, original, corrected) {
-    const span = lineEl.querySelector('.transcription__line-text');
-    if (!span) return;
-    let text = escapeHTML(corrected ?? original);
-    if (corrected == null) text = markText(text, { pageNr: getContext().pageNr, lineId: lineEl.dataset.lineId, text: original });
-    span.innerHTML = text;
-    lineEl.classList.toggle('transcription__line--corrected', corrected != null);
-    if (corrected == null) lineEl.removeAttribute('title');
-    else lineEl.title = `Ursprüngliche Lesung: ${original}`;
-  }
-
-  function commitCorrection(lineEl, rawValue) {
+  function commitCorrection(lineEl, rawValue, excludedChoice) {
     const id = lineEl.dataset.lineId;
     const { pageNr } = getContext();
     if (!id || pageNr == null) return;
     const original = lineEl.dataset.original ?? '';
+    const savedExcluded = lineEl.dataset.excluded === 'true';
     const value = rawValue.trim();
     const store = reviewStore();
     const page = ensurePage(store, pageNr);
     const idx = page.lines.findIndex(l => l && l.id === id);
+    const drafted = idx >= 0 && typeof page.lines[idx].excluded === 'boolean'
+      ? page.lines[idx].excluded : savedExcluded;
+    const excluded = typeof excludedChoice === 'boolean' ? excludedChoice : drafted;
     // Empty text deliberately removes a hallucinated reading without removing its anchor.
-    const withdrawn = value === original;
+    const withdrawn = value === original && excluded === savedExcluded;
+    const record = { id, original, corrected: value,
+      ...(excluded === savedExcluded ? {} : { excluded }) };
     if (withdrawn) {
       if (idx < 0) return;
       page.lines.splice(idx, 1);
     } else if (idx >= 0) {
-      page.lines[idx].corrected = value;
+      page.lines[idx] = record;
     } else {
-      page.lines.push({ id, original, corrected: value });
+      page.lines.push(record);
     }
     page.date = today();
     page.status = null;
     if (initialsValue().length >= 2) store.reviewer = initialsValue();
     prunePage(store, pageNr);
     saveReview(store);
-    updateLineEl(lineEl, original, withdrawn ? null : value);
+    fillLine(lineEl, lineState(lineEl, withdrawn ? null : record));
     syncReviewUI();
     lineEl.focus({ preventScroll: true });
+  }
+
+  /** Return a deleted line to the edition text with the reading it shows. */
+  function restoreLine(lineEl) {
+    if (saving || !reviewMode || !lineEl || !requireInitials()) return;
+    const record = reviewCorrections(getContext().pageNr).get(lineEl.dataset.lineId);
+    commitCorrection(lineEl, lineState(lineEl, record).text, false);
+  }
+
+  function lineAction(label, title) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'review-btn';
+    button.textContent = label;
+    button.title = title;
+    // Pressing keeps the caret and the selection in the input.
+    button.addEventListener('mousedown', event => event.preventDefault());
+    return button;
   }
 
   function beginEdit(lineEl) {
     if (saving) return;
     if (!reviewMode || getContext().viewMode !== 'synopsis') return;
     if (!lineEl || lineEl.classList.contains('transcription__line--folio')) return;
+    // A deleted line is restored first; its Restore control is the way back.
+    if (lineEl.classList.contains('transcription__line--excluded')) return;
     if (!requireInitials()) return;
     const span = lineEl.querySelector('.transcription__line-text');
     if (!span || lineEl.querySelector('.transcription__line-edit')) return;
 
+    const editor = document.createElement('div');
+    editor.className = 'transcription__line-editor';
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'transcription__line-edit';
     input.value = span.textContent;
-    input.setAttribute('aria-label', 'Transkriptionszeile korrigieren');
+    const initialValue = input.value;
+    input.setAttribute('aria-label', 'Correct transcription line');
+    const unclear = lineAction(READINGS.markUnclear, READINGS.markUnclearTitle);
+    const remove = lineAction(READINGS.deleteLine, READINGS.deleteLineTitle);
+    editor.append(input, unclear, remove);
     let settled = false;
-    const finish = (commit) => {
+    const finish = (commit, excluded) => {
       if (settled) return;
       settled = true;
+      activeEdit = null;
       const value = input.value;
-      input.remove();
+      editor.remove();
       span.hidden = false;
-      if (commit) commitCorrection(lineEl, value);
+      if (commit) commitCorrection(lineEl, value, excluded);
       else lineEl.focus({ preventScroll: true });
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
-    input.addEventListener('blur', () => finish(true));
+    unclear.addEventListener('click', () => {
+      const next = markUnclear(input.value, input.selectionStart ?? input.value.length,
+        input.selectionEnd ?? input.value.length);
+      input.value = next.value;
+      input.focus();
+      input.setSelectionRange(next.caret, next.caret);
+    });
+    remove.addEventListener('click', () => finish(true, true));
+    // The edit ends when focus leaves the line editor, not when it moves to
+    // one of its actions, so a keyboard user can reach them with Tab.
+    editor.addEventListener('focusout', (e) => {
+      if (!editor.contains(e.relatedTarget)) finish(true);
+    });
+    activeEdit = { input, initialValue, finish };
     span.hidden = true;
-    span.after(input);
+    span.after(editor);
     input.focus();
     input.select();
   }
@@ -318,7 +345,7 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     if (!requireInitials()) return;
     const store = reviewStore();
     if (store.baseRevision !== revision) {
-      els.hint.textContent = 'Dieser Entwurf gehört zu einer älteren Fassung. Vor dem Verwerfen exportieren und den aktuellen Text erneut prüfen.';
+      setHint('This draft belongs to an older version. Export it before discarding and check the current text again.');
       return;
     }
     store.reviewer = initialsValue();
@@ -333,16 +360,18 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
       }
       if (getContext().docId === docId) {
         onSaved(result.document);
-        els.hint.textContent = 'Änderungen lokal gespeichert.';
+        setHint('Changes saved locally.', 'saved');
       }
     } catch (error) {
-      els.hint.textContent = `Nicht gespeichert: ${error.message}. Der Browserentwurf bleibt erhalten.`;
+      setHint(`Not saved: ${error.message}. The browser draft is kept.`);
     } finally {
       saving = false;
       syncReviewUI();
     }
   });
   window.addEventListener('beforeunload', (event) => {
+    // Reload and tab close need not blur the focused correction first.
+    if (activeEdit && activeEdit.input.value !== activeEdit.initialValue) activeEdit.finish(true);
     if ([...drafts.values()].some(store => store && Object.keys(store.pages).length)) {
       event.preventDefault();
       event.returnValue = '';
@@ -361,6 +390,7 @@ export function createReviewView(els, { getContext, markText, rerenderPage, loca
     get hasDraft() { return Object.keys(draft(getContext().docId)?.pages || {}).length > 0; },
     corrections: reviewCorrections,
     beginEdit,
+    restoreLine,
     applyMode: applyReviewMode,
     sync: syncReviewUI,
   };

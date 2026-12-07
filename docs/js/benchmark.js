@@ -42,7 +42,7 @@ function folioLink(p) {
   const label = escapeHTML(p.folio);
   if (!p.iiif) return label;
   return `<a href="${escapeAttr(p.iiif)}" target="_blank" rel="noopener"` +
-    ` title="Facsimile image, opens in a new tab">${label}</a>`;
+    ` title="Open the facsimile image in a new tab">${label}</a>`;
 }
 
 /* A page carrying a reference at all, by the class the summary states rather
@@ -137,7 +137,7 @@ function renderAggregate(summary, its, excluded) {
         : "";
       return `<div class="d-flex justify-content-between align-items-baseline gap-3">
         <dt class="fw-normal text-body-secondary">${escapeHTML(m.label)}
-          <span class="text-body-tertiary">· ${escapeHTML(m.scope)}</span></dt>
+          <span class="text-body-tertiary">(${escapeHTML(m.scope)})</span></dt>
         <dd class="mb-0 text-end text-nowrap"><span class="tnum">${m.fmt(s[m.key])}</span>${second}</dd>
       </div>`;
     }).join("");
@@ -229,11 +229,11 @@ function renderRefTable(summary, its) {
   const measures = [
     {
       key: "cer_fair", label: "CER fair",
-      title: "Character error rate against the Transkribus transcript that carries workflow status DONE in the Inventaria project's collection, after the documented normalization profile. Lower is better.",
+      title: "Character error rate against the Transkribus transcript that carries workflow status DONE in the Inventaria project's collection, after the documented normalization profile. Lower is better",
     },
     {
       key: "cer_strict", label: "CER strict",
-      title: "The same comparison against that Transkribus transcript on exact characters, without normalization. Lower is better.",
+      title: "The same comparison against that Transkribus transcript on exact characters, without normalization. Lower is better",
     },
   ];
   const head = metricHead(["Page", "Folio"], its, measures);
@@ -265,12 +265,12 @@ function renderRefTable(summary, its) {
   // table, because it says whose transcription the error rate is measured on,
   // and beside it what the DONE status does and does not certify.
   $("#ref-note").innerHTML =
-    `${rows.length} pages · ` +
-    `${kRange(rows.flatMap(([, p]) => its.map((it) => p.iterations[it]).filter(Boolean)))} runs per page and iteration · ` +
+    `${rows.length} pages, ` +
+    `${kRange(rows.flatMap(([, p]) => its.map((it) => p.iterations[it]).filter(Boolean)))} runs per page and iteration, ` +
     `measured against the Transkribus transcript with workflow status DONE in the collection of the ` +
     `Inventaria project (Univ. Salzburg / Innsbruck), <a href="https://www.inventaria.at/" target="_blank" rel="noopener">inventaria.at</a>. ` +
-    `DONE records a completed workflow step; editorial approval is a separate decision, so every rate here is a comparison signal · ` +
-    `spread in the cell tooltip`;
+    `DONE records a completed workflow step; editorial approval is a separate decision, so every rate here is a comparison signal. ` +
+    `The cell tooltip shows the spread.`;
 }
 
 function renderConsTable(summary, its) {
@@ -278,15 +278,15 @@ function renderConsTable(summary, its) {
   const measures = [
     {
       key: "consistency_words", label: "words",
-      title: "Position-wise agreement of word tokens between the repeated runs, 0 to 1. Higher is more stable, which is not the same as correct.",
+      title: "Position-wise agreement of word tokens between the repeated runs, 0 to 1. Higher is more stable, which is not the same as correct",
     },
     {
       key: "consistency_numbers", label: "numbers",
-      title: "The same agreement restricted to number and currency tokens, 0 to 1. Higher is more stable.",
+      title: "The same agreement restricted to number and currency tokens, 0 to 1. Higher is more stable",
     },
     {
       key: "lines", label: "lines",
-      title: "Line count of the individual runs. A spread signals unstable segmentation of the page.",
+      title: "Line count of the individual runs. A spread signals unstable segmentation of the page",
     },
   ];
   const head = metricHead(["Page", "Folio", "Phenomena"], its, measures);
@@ -312,8 +312,8 @@ function renderConsTable(summary, its) {
     `<caption class="visually-hidden">Agreement between the repeated runs per page and prompt iteration</caption>` +
     head + `<tbody>${body}</tbody>`;
   $("#cons-note").textContent =
-    `${rows.length} pages chosen for one phenomenon each, with no reference transcription of any class · ` +
-    `${kRange(rows.flatMap(([, p]) => its.map((it) => p.iterations[it]).filter(Boolean)))} runs per page and iteration · ` +
+    `${rows.length} pages chosen for one phenomenon each, with no reference transcription of any class, ` +
+    `${kRange(rows.flatMap(([, p]) => its.map((it) => p.iterations[it]).filter(Boolean)))} runs per page and iteration, ` +
     `agreement between those runs, higher is more stable.`;
 }
 
@@ -322,9 +322,9 @@ function renderIntro(summary, its) {
   const refs = pages.filter(isReference).length;
   const entries = pages.flatMap((p) => its.map((it) => p.iterations[it]).filter(Boolean));
   $("#intro-facts").textContent =
-    `Model ${summary.model} · ${its.length} prompt iterations (${its.join(", ")}) · ` +
-    `${pages.length} pages, ${refs} of them with a Transkribus DONE reference · ` +
-    `${kRange(entries)} runs per page and iteration · data as of ${summary.generated.slice(0, 10)}.`;
+    `Model ${summary.model}, ${its.length} prompt iterations (${its.join(", ")}), ` +
+    `${pages.length} pages, ${refs} of them with a Transkribus DONE reference, ` +
+    `${kRange(entries)} runs per page and iteration, data as of ${summary.generated.slice(0, 10)}.`;
 }
 
 async function init() {

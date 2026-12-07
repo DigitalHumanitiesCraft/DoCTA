@@ -21,9 +21,9 @@ Design decisions:
   corrections of one page review become a new run "review:<docId>-<pageNr>-<date>
   -<reviewer>" that carries the full line list of the page with the corrections
   applied, so the run is readable on its own and the transcription it produced can
-  be reconstructed without replaying a diff. Re-applying the same export replaces
-  that run in place instead of appending a second one, which makes the ingest
-  idempotent.
+  be reconstructed without replaying a diff. Re-applying an identical export
+  skips its existing run without changing later verification. Changed content
+  under an existing run identity is refused.
   A review is written against the base text it was made on. The base is the run
   the review builds upon, meaning the newest earlier review run of the page,
   where none exists the Transkribus run, and for a document DoCTA transcribed
@@ -38,24 +38,23 @@ Design decisions:
 Usage:
   python apply_review.py                       # ingest pipeline/reviews/
   python apply_review.py review-11328300.json  # one or more files
-  python apply_review.py DIR                   # every *.json below DIR
+  python apply_review.py DIR                   # every *.json directly in DIR
   python apply_review.py --register DIR --dry-run
 """
 
 import argparse
+import hashlib
 import json
 import math
-import os
 import re
 import sys
-import threading
-from contextlib import contextmanager
+from datetime import date as calendar_date
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import build_register as br
-from io_paths import PIPELINE_DIR, load_json, write_json
+from io_paths import PIPELINE_DIR, load_json, review_lock, write_json
 
 REVIEWS = PIPELINE_DIR / "reviews"
 REGISTER = PIPELINE_DIR / "pages"
@@ -64,42 +63,12 @@ SOURCE = "docta-viewer"
 # A review may only assert one of the two human states; the machine states of
 # the register are not reachable from the viewer.
 REVIEW_STATUS = ("gesichtet", "abgenommen")
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 REVIEW_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_THREAD_LOCK = threading.RLock()
 
 
 class ReviewError(Exception):
     """An export that violates the contract or no longer fits the register."""
-
-
-@contextmanager
-def review_lock(register_dir: Path):
-    """Serialize review check-and-write across server threads and CLI processes."""
-    lock_path = register_dir.parent / ".review.lock"
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with _THREAD_LOCK, lock_path.open("a+b") as stream:
-        stream.seek(0)
-        if stream.read(1) == b"":
-            stream.write(b"0")
-            stream.flush()
-        stream.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            stream.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
 def _run_id(doc_id: int, page_nr: int, date: str, reviewer: str) -> str:
@@ -121,6 +90,24 @@ def _str(value: Any, what: str) -> str:
     return value
 
 
+def _encodable(data: Any, what: str) -> None:
+    """Refuse text UTF-8 cannot store, such as a lone surrogate from a JSON escape."""
+    try:
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ReviewError(f"{what}: enthaelt nicht speicherbaren Text") from exc
+
+
+def _valid_date(value: Any) -> bool:
+    if not isinstance(value, str) or not DATE.fullmatch(value):
+        return False
+    try:
+        calendar_date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def validate(data: Any, origin: str) -> dict[int, dict]:
     """Check the export against the contract and return its pages by number.
 
@@ -129,6 +116,7 @@ def validate(data: Any, origin: str) -> dict[int, dict]:
     """
     if not isinstance(data, dict):
         raise ReviewError(f"{origin}: kein JSON-Objekt")
+    _encodable(data, origin)
     if data.get("source") != SOURCE:
         raise ReviewError(f"{origin}: source ist nicht {SOURCE!r}")
     doc_id = data.get("docId")
@@ -177,8 +165,10 @@ def validate(data: Any, origin: str) -> dict[int, dict]:
     out: dict[int, dict] = {}
     for key, page in pages.items():
         where = f"{origin}, Seite {key}"
-        if not (isinstance(key, str) and key.isdigit()):
+        if not (isinstance(key, str) and re.fullmatch(r"[0-9]+", key)):
             raise ReviewError(f"{where}: Seitenschluessel ist keine Seitenzahl")
+        if int(key) in out:
+            raise ReviewError(f"{where}: Seite {int(key)} mehrfach angegeben")
         if not isinstance(page, dict):
             raise ReviewError(f"{where}: kein Objekt")
         if "status" not in page:
@@ -186,8 +176,7 @@ def validate(data: Any, origin: str) -> dict[int, dict]:
         status = page["status"]
         if status is not None and status not in REVIEW_STATUS:
             raise ReviewError(f"{where}: status {status!r} ist kein Reviewstatus")
-        date = page.get("date")
-        if not isinstance(date, str) or not DATE.match(date):
+        if not _valid_date(page.get("date")):
             raise ReviewError(f"{where}: date fehlt oder ist nicht YYYY-MM-DD")
         lines = page.get("lines")
         if not isinstance(lines, list):
@@ -205,6 +194,10 @@ def validate(data: Any, origin: str) -> dict[int, dict]:
                     raise ReviewError(
                         f"{where}, Zeile {line_id}: {field} fehlt oder ist kein Text"
                     )
+            if "excluded" in line and not isinstance(line["excluded"], bool):
+                raise ReviewError(
+                    f"{where}, Zeile {line_id}: excluded ist kein Wahrheitswert"
+                )
         out[int(key)] = page
     return out
 
@@ -234,9 +227,14 @@ def _corrected_lines(
     """Full line list of the page with the reported corrections applied.
 
     Refuses a correction whose reported original no longer matches the base, so
-    an export taken before another change cannot overwrite that change.
+    an export taken before another change cannot overwrite that change. An
+    excluded line keeps its text and leaves the edition text; the flag carries
+    over from the base until a correction sets it, so restoring is a correction
+    with ``excluded: false``. Only a set flag is written, which leaves the
+    lines never excluded in the shape they always had.
     """
     by_id = {line["id"]: line["text"] for line in base if line.get("id")}
+    excluded = {line["id"] for line in base if line.get("excluded")}
     replacements: dict[str, str] = {}
     for correction in corrections:
         line_id = correction["id"]
@@ -249,10 +247,68 @@ def _corrected_lines(
                 f" {correction['original']!r}"
             )
         replacements[line_id] = correction["corrected"]
+        if "excluded" in correction:
+            excluded.discard(line_id)
+            if correction["excluded"]:
+                excluded.add(line_id)
     return [
-        {"id": line["id"], "text": replacements.get(line["id"], line["text"])}
+        {
+            "id": line["id"],
+            "text": replacements.get(line["id"], line["text"]),
+            **({"excluded": True} if line["id"] in excluded else {}),
+        }
         for line in base
     ]
+
+
+def _recorded_time(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return instant if instant.tzinfo is not None else None
+
+
+def _obsolete_status(page: dict, review: dict, entry: dict, where: str) -> bool:
+    """Keep old decisions from approving a subsequent, changed reading."""
+    instant = _recorded_time(review["exported"])
+    current = page.get("verification") or {}
+    expected = {
+        "status": entry["status"],
+        "reviewer": review["reviewer"],
+        "date": entry["date"],
+    }
+    if review.get("schemaVersion") == 2:
+        expected["timestamp"] = review["exported"]
+    if review.get("effort") is not None:
+        expected["effort"] = review["effort"]
+    ambiguous = False
+    latest = br.newest_review_run(page)
+    for record in [latest, current]:
+        if record is None:
+            continue
+        if record is current and record == expected:
+            continue
+        recorded = _recorded_time(record.get("timestamp"))
+        if recorded is None and re.fullmatch(
+            r"[0-9]{12}", record.get("id", "").rsplit("-", 1)[-1]
+        ):
+            recorded = _recorded_time(br._review_order(record)[0])
+        if instant is not None and recorded is not None:
+            if instant < recorded:
+                return True
+            ambiguous |= instant == recorded
+        elif record.get("date"):
+            if entry["date"] < record["date"]:
+                return True
+            ambiguous |= entry["date"] == record["date"]
+    if ambiguous:
+        raise ReviewError(
+            f"{where}: ambiguous same-day page decision; review the changed text again"
+        )
+    return False
 
 
 def apply_document(
@@ -271,8 +327,42 @@ def apply_document(
         entry = pages[page_nr]
         status, date = entry["status"], entry["date"]
         run_id = _review_id(review, doc_id, page_nr, date, reviewer)
+        existing_run = (
+            next((run for run in br.review_runs(page) if run["id"] == run_id), None)
+            if entry["lines"]
+            else None
+        )
+        digest = hashlib.sha256(
+            json.dumps(review, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        if existing_run is not None and existing_run.get("reviewDigest") is not None:
+            if existing_run["reviewDigest"] != digest:
+                raise ReviewError(
+                    f"{where}: changed content for existing review {run_id}"
+                )
+            continue
+        if (
+            not entry["lines"]
+            and status is not None
+            and _obsolete_status(page, review, entry, where)
+        ):
+            log.append(f"  Seite {page_nr}: older page decision skipped")
+            continue
         if entry["lines"]:
-            base = base_lines(page, run_id)
+            base_page = page
+            if existing_run is not None:
+                # Historical runs have no event digest. Reconstruct their saved
+                # reading from predecessors, never from subsequent corrections.
+                base_page = {
+                    **page,
+                    "runs": [
+                        run
+                        for run in page["runs"]
+                        if not str(run.get("id", "")).startswith("review:")
+                        or br._review_order(run) < br._review_order(existing_run)
+                    ],
+                }
+            base = base_lines(base_page, run_id)
             if not base:
                 raise ReviewError(f"{where}: keine Basistranskription vorhanden")
             run = {
@@ -286,13 +376,18 @@ def apply_document(
                 run["timestamp"] = review["exported"]
             if review.get("effort") is not None:
                 run["effort"] = review["effort"]
-            existing = next(
-                (i for i, r in enumerate(page["runs"]) if r.get("id") == run_id), None
-            )
-            if existing is None:
-                page["runs"].append(run)
-            else:
-                page["runs"][existing] = run
+            if existing_run is not None:
+                # Earlier local saves predate persisted timestamps; replay
+                # must not rewrite those immutable historical runs.
+                if "timestamp" not in existing_run:
+                    run.pop("timestamp", None)
+                if existing_run != run:
+                    raise ReviewError(
+                        f"{where}: changed content for existing review {run_id}"
+                    )
+                continue
+            run["reviewDigest"] = digest
+            page["runs"].append(run)
             log.append(
                 f"  Seite {page_nr}: {len(entry['lines'])} Zeilen"
                 f" korrigiert -> {run_id}"
@@ -312,6 +407,8 @@ def apply_document(
                 "reviewer": reviewer,
                 "date": date,
             }
+            if review.get("schemaVersion") == 2:
+                page["verification"]["timestamp"] = review["exported"]
             if reason:
                 page["verification"]["reason"] = reason
             if review.get("effort") is not None:
@@ -368,6 +465,9 @@ def _ingest_unlocked(
             registers[register_path] = _read(register_path)
         log.append(f"{path.name} -> {register_path.name}")
         log += apply_document(registers[register_path], review, pages, path.name)
+    # Refuse before the first write, so a batch is never half written for it.
+    for register_path, register in registers.items():
+        _encodable(register, register_path.name)
     if not dry_run:
         for register_path, register in registers.items():
             write_json(register_path, register)

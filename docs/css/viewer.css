@@ -15,7 +15,9 @@
 .source-heading h1 { margin: 0 0 var(--space-xs); font-size: 1.125rem; overflow-wrap: anywhere; }
 .source-identity { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); margin: 0; font-size: var(--text-sm); }
 .source-identity > div { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.source-identity dt { font-weight: 400; color: var(--text-muted-custom); }
+.source-identity > div { align-items: center; }
+.source-identity dt { display: inline-flex; font-weight: 400; color: var(--text-muted-custom); }
+.source-identity dt svg { inline-size: 0.95rem; block-size: 0.95rem; }
 .source-identity dd { margin: 0; overflow-wrap: anywhere; }
 .source-actions { display: flex; flex: 0 1 26rem; flex-wrap: wrap; gap: var(--space-sm); min-inline-size: 0; }
 .source-actions .doc-selector { flex: 1 1 15rem; min-inline-size: 0; max-inline-size: 100%; font-size: var(--text-sm); }
@@ -23,7 +25,6 @@
 .viewer-page .viewer-tools { flex-wrap: wrap; margin-inline-start: 0; }
 .viewer-page .viewer-pager { margin-inline-start: auto; }
 .viewer-page .viewer-panel__header { gap: var(--space-sm); padding-block: var(--space-sm); border-block-end: 0; }
-.viewer-page #btn-more { margin-inline-start: auto; }
 .viewer-page .review-toggle { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .viewer-page .review-toggle svg { inline-size: 1rem; block-size: 1rem; }
 .viewer-page .review-toggle[hidden] { display: none; }
@@ -37,19 +38,98 @@
 .viewer-page .review-btn--primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .viewer-page .review-btn--primary:hover { background: var(--accent-hover); }
 .viewer-page .review-btn:disabled { opacity: 0.6; cursor: default; }
-.viewer-page .doc-meta { font-size: var(--text-sm); }
-.transcription-tools {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
+/* Transcription header: one row, the text status on the left and the actions
+   on the right. Status is a rounded pill with a state dot, actions are square
+   controls with an icon, so the two never read as the same kind of element. */
+.viewer-page .text-header { container-type: inline-size; justify-content: space-between; gap: var(--space-xs) var(--space-md); }
+.text-header__status { display: flex; flex: 1 1 12rem; align-items: center; gap: var(--space-sm); min-inline-size: 0; }
+.text-status { display: flex; align-items: center; gap: var(--space-2xs); min-inline-size: 0; }
+.text-status[hidden] { display: none; }
+.status-pill {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-xs) var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
+  gap: 0.375rem;
+  min-block-size: 2rem;
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--text-muted-custom);
+  border-radius: var(--radius-pill);
   background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  text-align: start;
 }
-.transcription-tools .doc-meta { flex: 0 1 auto; min-inline-size: 0; padding: 0; border: 0; gap: var(--space-sm); }
+.status-pill:hover { border-color: var(--accent); color: var(--accent); }
+.status-pill[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-light); }
+/* Words stay whole; a narrow header wraps the actions onto the next row. */
+.status-pill__label { overflow-wrap: break-word; }
+.status-pill__dot { flex: none; inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--text-muted-custom); }
+.status-pill__chevron { flex: none; inline-size: 0.875rem; block-size: 0.875rem; }
+/* The dot reinforces the wording; it never carries the state alone. */
+.status-pill[data-state="machine"] .status-pill__dot,
+.status-pill[data-state="partial"] .status-pill__dot { background: var(--conf-medium); }
+.status-pill[data-state="corrected"] .status-pill__dot { background: var(--state-corrected); }
+.status-pill[data-state="human"] .status-pill__dot { background: var(--conf-high); }
+.status-pill[data-state="dirty"] { border-color: var(--conf-medium); background: var(--conf-medium-bg); color: var(--conf-medium); font-weight: 600; }
+.status-pill[data-state="dirty"] .status-pill__dot { background: var(--conf-low); }
+.status-credit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  padding-inline: var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.status-credit:hover { text-decoration: underline; }
+.status-credit[hidden] { display: none; }
+.status-credit svg, .action-btn svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.text-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-inline-start: auto; }
+.viewer-page .action-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-inline-size: 2rem; }
+.viewer-page .action-btn[hidden] { display: none; }
+.viewer-page .action-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+/* A narrower panel turns the secondary actions into icons first and Edit
+   last; the label stays the accessible name and the title repeats it. */
+@container (max-width: 48rem) {
+  .text-actions .action-btn:not(#btn-review) .action-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .viewer-page .text-actions .action-btn:not(#btn-review) { padding-inline: var(--space-xs); }
+}
+@container (max-width: 34rem) {
+  .text-actions #btn-review .action-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .viewer-page .text-actions #btn-review { padding-inline: var(--space-xs); }
+}
+.text-status__details.annotation-popover { inline-size: min(24rem, calc(100vw - 1rem)); font-size: var(--text-sm); }
+.text-status__details h2 { margin: 0 0 var(--space-sm); font-size: 1rem; }
+.text-status__fields { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2xs) var(--space-md); margin: 0 0 var(--space-sm); }
+.text-status__fields > div { display: contents; }
+.text-status__fields dt { font-weight: 400; color: var(--text-muted-custom); }
+.text-status__fields dd { margin: 0; overflow-wrap: anywhere; }
+.text-status__draft { margin: 0 0 var(--space-sm); font-weight: 600; color: var(--conf-medium); }
+.text-status__note { margin: 0 0 var(--space-xs); color: var(--text-secondary); }
+.text-status__note:last-child { margin-block-end: 0; }
+.transcription-tools { flex: 0 0 auto; background: var(--surface); }
+.readonly-hint { margin: 0; padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); color: var(--text-secondary); }
+.readonly-hint[hidden] { display: none; }
 .viewer-page .doc-meta__edition { font-size: inherit; border: 0; padding: 0; border-radius: 0; }
-.viewer-page .prov-chip { font-size: var(--text-xs); white-space: normal; }
 .transcription-workspace { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
 .viewer-page #transcription-container { overflow: visible; }
 .viewer-page .review-bar { font-size: var(--text-sm); padding-block: var(--space-sm); border-block-end: 0; }
@@ -60,6 +140,19 @@
 .viewer-page :is(input, select, textarea) { font-size: 1rem; }
 .viewer-page :is(input, select, textarea, .review-btn, .review-toggle, .view-toggle__btn) { border-color: var(--text-muted-custom); }
 .viewer-page :is(button, summary, input, select, textarea, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The image area select reads as one of the toolbar buttons beside it: same
+   text size, border, radius and hover, while staying a native select. It
+   follows the form-control rules above, which would otherwise win. */
+.viewer-page .image-focus {
+  padding: 0 var(--space-xs);
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.viewer-page .image-focus:hover { border-color: var(--border-custom); background-color: var(--accent-light); color: var(--accent); }
 .viewer-dialog {
   inline-size: min(38rem, calc(100% - 2rem));
   max-block-size: calc(100% - 2rem);
@@ -80,6 +173,24 @@
 .source-details > div { margin-block: var(--space-md); }
 .source-details dt { color: var(--text-muted-custom); font-size: var(--text-sm); font-weight: 400; }
 .source-details dd { margin: 0; overflow-wrap: anywhere; }
+/* One dot per page in the colours of the status pill, filled where the page
+   has text and hollow where it has none; the current page is ringed. */
+.page-progress { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: var(--space-2xs) var(--space-md); background: var(--surface); }
+.page-progress[hidden] { display: none; }
+.page-progress__dot {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  padding: 0;
+  border: 1px solid var(--text-muted-custom);
+  border-radius: 50%;
+  background: var(--text-muted-custom);
+  cursor: pointer;
+}
+.page-progress__dot[data-state="machine"], .page-progress__dot[data-state="unrecorded"] { border-color: var(--conf-medium); background: var(--conf-medium); }
+.page-progress__dot[data-state="corrected"] { border-color: var(--state-corrected); background: var(--state-corrected); }
+.page-progress__dot[data-state="human"] { border-color: var(--conf-high); background: var(--conf-high); }
+.page-progress__dot[data-state="empty"] { background: transparent; }
+.page-progress__dot[aria-current="page"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .viewer-page > footer { padding-block: var(--space-sm) !important; }
 
 @media (max-width: 991.98px) {

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { useCachedFacsimiles } from './facsimile-fixtures.mjs';
 import { chromium } from 'playwright';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,7 +34,7 @@ function copy(relative) {
   fs.cpSync(path.join(REPO, relative), destination, { recursive: true });
 }
 for (const item of fs.readdirSync(DOCS, { withFileTypes: true })) {
-  if (item.name !== 'data' && item.name !== 'knowledge') copy(`docs/${item.name}`);
+  if (item.name !== 'data') copy(`docs/${item.name}`);
 }
 for (const item of fs.readdirSync(path.join(DOCS, 'data'), { withFileTypes: true })) {
   if (item.isFile()) copy(`docs/data/${item.name}`);
@@ -42,6 +43,8 @@ for (const relative of [
   `docs/data/transcriptions/${DOC_ID}.json`, `docs/data/entities/${DOC_ID}.json`,
   'docs/data/pipeline/register_summary.json', `pipeline/pages/${DOC_ID}.json`,
 ]) copy(relative);
+const effectiveText = `docs/data/pipeline/transcriptions/${DOC_ID}.json`;
+if (fs.existsSync(path.join(REPO, effectiveText))) copy(effectiveText);
 
 // Every writable handler path is rooted in the copy, including paths unused by
 // the current checks. br.DATA also keeps transcription reads inside the copy.
@@ -59,7 +62,6 @@ handler.data_dir = root / 'docs' / 'data'
 handler.register_dir = root / 'pipeline' / 'pages'
 handler.review_dir = root / 'pipeline' / 'reviews'
 handler.annotation_dir = root / 'pipeline' / 'annotations'
-handler.tag_dir = root / 'pipeline' / 'tags'
 handler.token = 'isolated-browser-fixture'
 server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
 print(server.server_port, flush=True)
@@ -82,6 +84,7 @@ const port = await new Promise((resolve, reject) => {
 const BASE = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await useCachedFacsimiles(page.context());
 const errors = [];
 const machineRequests = [];
 page.on('request', request => { if (/\/data\/entities\/|\/api\/annotations(?:\/|$)/.test(request.url())) machineRequests.push(request.url()); });
@@ -287,7 +290,7 @@ try {
   if (!await page.locator('#registry-dialog').isVisible()) await openRegistry();
   check(await entryForm.locator('[name="note"]').inputValue() === term.text,
     'Escape and reopening retain an unsaved sidebar entry');
-  await page.locator('#registry-dialog').getByRole('button', { name: 'Eingaben verwerfen', exact: true }).click();
+  await page.locator('#registry-dialog').getByRole('button', { name: 'Discard input', exact: true }).click();
   check(!await page.locator('#registry-dialog').isVisible(), 'explicit discard closes the dirty sidebar');
   await openRegistry();
   check(await entryForm.locator('[name="note"]').inputValue() === '',
@@ -540,6 +543,58 @@ try {
   check(!(await state()).mentions.some(item => item.id === mention.id),
     'manual mention deletion persists across reload');
 
+  // A mention across a line break: the end of one line and the start of the
+  // next, selected in one drag as a word divided at the line end would be.
+  const pair = await page.evaluate(() => {
+    const lines = [...document.querySelectorAll('.transcription__line[data-line-id][data-original]')]
+      .filter(line => line.dataset.original.length >= 4);
+    const [first, second] = lines;
+    const textNode = (line, last) => {
+      const walker = document.createTreeWalker(line.querySelector('.transcription__line-text'), NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      if (last) { let next; while ((next = walker.nextNode())) node = next; }
+      return node;
+    };
+    const range = document.createRange();
+    const head = textNode(first, true);
+    range.setStart(head, head.length - 2);
+    range.setEnd(textNode(second, false), 4);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    second.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    return { first: first.dataset.lineId, second: second.dataset.lineId,
+      head: first.dataset.original.slice(-2), tail: second.dataset.original.slice(0, 4) };
+  });
+  await page.locator('#annotation-selection-toolbar [data-kind="person"]').click();
+  await page.locator('#mention-dialog').waitFor();
+  check(await page.locator('#annotation-workspace-title').textContent() === `${pair.head} / ${pair.tail}`,
+    'a selection across a line break names both segments, the break shown as a slash');
+  await mentionForm.locator('[name="reviewer"]').fill('QA');
+  await save(mentionForm);
+  const divided = (await state()).mentions.find(item => item.continuation?.length);
+  check(divided?.lineId === pair.first && divided.quote === pair.head &&
+    divided.continuation.length === 1 && divided.continuation[0].lineId === pair.second &&
+    divided.continuation[0].quote === pair.tail && divided.continuation[0].start === 0 &&
+    /^[0-9a-f]{64}$/.test(divided.continuation[0].textDigest) && !divided.stale,
+  'a mention across a line break persists as two segments, each anchored to its own line');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.transcription__line[data-line-id]').first().waitFor();
+  const marks = page.locator(`[data-mention-id="${divided.id}"]`);
+  await marks.first().waitFor();
+  check(await marks.count() === 2 &&
+    await marks.nth(0).getAttribute('tabindex') === '0' &&
+    await marks.nth(1).getAttribute('aria-hidden') === 'true' &&
+    await marks.nth(0).textContent() === pair.head && await marks.nth(1).textContent() === pair.tail,
+  'both segments are marked after reload, with one keyboard stop for the mention');
+  await marks.nth(1).click();
+  await page.locator('#mention-dialog').waitFor();
+  const removeDivided = page.waitForResponse(response => response.url() === `${BASE}/api/registry` && response.request().method() === 'POST');
+  await mentionForm.locator('[name="reviewer"]').fill('QA');
+  await page.locator('#mention-remove').click();
+  assert.equal((await removeDivided).status(), 200);
+
   await selectText(term, 'term');
   await mentionForm.locator('[name="kind"]').selectOption('term');
   await mentionForm.locator('[name="search"]').fill(term.text);
@@ -568,17 +623,19 @@ try {
     'stale mention is not silently redrawn on changed text');
   await openRegistry();
   await page.locator(`[data-entry-id="${termEntry.id}"]`).click();
-  check((await page.locator('#registry-mentions').textContent()).includes('Text geändert'),
-    'the term fundstelle visibly identifies its changed source');
+  check(await page.locator('#registry-mentions [data-stale="true"]').isVisible(),
+    'the term occurrence visibly identifies its changed source');
   await page.locator(`[data-edit-mention="${termMention.id}"]`).click();
   check(await mentionForm.locator('[type="submit"]').isHidden(),
     'stale mention cannot be silently resaved against the changed source');
-  check((await page.locator('#mention-dialog > .registry-content > [role="status"]').textContent()).includes('geändert'),
+  check(await page.locator('#mention-dialog').getAttribute('data-stale') === 'true' &&
+    (await page.locator('#mention-dialog > .registry-content > [role="status"]').textContent()).trim().length > 0,
     'stale-source inline editor explains why a new selection is required');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
   const staticPage = await browser.newPage();
+  await useCachedFacsimiles(staticPage.context());
   staticPage.on('pageerror', error => errors.push(String(error)));
   await staticPage.route('**/viewer.html*', async route => {
     const response = await route.fetch();
@@ -601,7 +658,8 @@ try {
   });
   await staticPage.goto(`${BASE}/register.html`, { waitUntil: 'networkidle' });
   check(await staticPage.locator('#register-export').isHidden() && await staticPage.locator('#register-browser').isHidden() &&
-    (await staticPage.locator('#register-status').textContent()).includes('lokalen Arbeitseditor'),
+    await staticPage.locator('#register-status').getAttribute('data-state') === 'read-only' &&
+    await staticPage.locator('#register-status').getByRole('link').getAttribute('href') === 'guide.html#launch',
     'static index states local availability without dead export or editing controls');
   await staticPage.close();
 

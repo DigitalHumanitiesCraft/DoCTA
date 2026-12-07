@@ -8,11 +8,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useCachedFacsimiles } from './facsimile-fixtures.mjs';
 
 // Repo root, independent of the caller's working directory.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs');
-const PORT = 8733;
-const BASE = `http://127.0.0.1:${PORT}/DoCTA/`;
+// Port 0 lets the system choose a free port, so suites can run concurrently.
+let BASE = '';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
@@ -51,14 +52,19 @@ function reviewDoc() {
   return null;
 }
 
-await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+BASE = `http://127.0.0.1:${server.address().port}/DoCTA/`;
 const browser = await chromium.launch();
 const report = {};
 
 // No download ever reaches the file system. The review export is read from the
 // Blob the page hands its anchor, and a stray export click is cancelled here.
-const newContext = () => browser.newContext({
-  viewport: { width: 1440, height: 900 }, acceptDownloads: false });
+const newContext = async () => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 }, acceptDownloads: false });
+  await useCachedFacsimiles(context);
+  return context;
+};
 
 // null when the element is no longer there. The short timeout carries the
 // weight, because a locator that resolves to nothing waits out the default half
@@ -320,8 +326,8 @@ async function reviewFlow(target) {
     failures.push('the committed line is not marked as corrected');
   }
   actions.push(`corrected line -> "${corrected.slice(0, 40)}"`);
-  if (await p.locator('#draft-badge').textContent() !== 'Ungespeicherte Änderungen' ||
-      !await p.locator('#draft-badge').isVisible()) {
+  if (await p.locator('#doc-provenance').getAttribute('data-state') !== 'dirty' ||
+      !await p.locator('#doc-provenance').isVisible()) {
     failures.push('an unsaved correction is not visibly marked as a browser draft');
   }
 

@@ -1,7 +1,10 @@
 import { escapeHTML as esc, escapeAttr as attr } from './utils.js';
-import { searchKeys, describeEntry, mentionLink, historyMarkup } from './viewer-registry-display.js';
-import { renderRegistryMarks } from './viewer-registry-anchors.js';
+import { searchKeys, describeEntry, mentionLink, historyMarkup, mentionQuote } from './viewer-registry-display.js?v=20261020-accept';
+import { renderRegistryMarks } from './viewer-registry-anchors.js?v=20261020-accept';
 import { KIND_LABELS, registryMarkup, mentionMarkup } from './viewer-registry-markup.js';
+
+// Further lines a mention may continue into, as pipeline/local_registry.py bounds it.
+const MAX_CONTINUATION = 4;
 
 async function digest(text) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -17,19 +20,13 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
   let inlineEntry = null;
   let sourceRequest = 0;
   let registryGeneration = 0;
-  const toolbar = document.querySelector('.transcription-tools');
-  const button = document.createElement('button');
-  button.id = 'btn-registry';
-  button.className = 'review-btn';
-  button.textContent = 'Register';
+  // Both controls live in the transcription header markup of viewer.html and
+  // stay hidden until the local editor confirms write access.
+  const button = document.getElementById('btn-registry');
+  const annotate = document.getElementById('btn-annotate-selection');
+  const annotateLabel = annotate.querySelector('.action-label');
   button.hidden = true;
-  const annotate = document.createElement('button');
-  annotate.id = 'btn-annotate-selection';
-  annotate.className = 'review-btn';
-  annotate.textContent = 'Auswahl annotieren';
   annotate.hidden = true;
-  annotate.title = 'Ausgewählten Text annotieren (Alt+A)';
-  toolbar.append(button, annotate);
   const dialog = makeSurface('registry-dialog', 'Register', 'aside');
   const mentionDialog = workspace.manual;
   dialog.classList.add('registry-sidebar');
@@ -54,7 +51,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     if (!dirty.size && !busy) return true;
     const target = dirty.has(dialog) ? dialog : mentionDialog;
     if (target === dialog) open(dialog, button);
-    message(target, 'Bitte die Eingaben zuerst speichern oder verwerfen.');
+    message(target, 'Please save or discard your input first.');
     return false;
   });
   for (const element of [dialog, mentionDialog]) {
@@ -65,7 +62,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     const discard = document.createElement('button');
     discard.type = 'button';
     discard.className = 'review-btn';
-    discard.textContent = 'Eingaben verwerfen';
+    discard.textContent = 'Discard input';
     discard.addEventListener('click', () => {
       if (busy) return;
       if (element === mentionDialog && dirty.has(inlinePanel)) {
@@ -75,7 +72,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
       dirty.delete(element);
       if (element === dialog && state) showEntry(selectedEntry);
       if (element === mentionDialog && mention) showMention(mention, mentionAnchor);
-      message(element, 'Eingaben verworfen.');
+      message(element, 'Input discarded.');
       closeSurface(element);
       updateDraftButton();
     });
@@ -107,19 +104,21 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     const { doc } = context();
     const page = doc?.pages.find(value => value.pageNr === item.pageNr);
     const line = page?.regions.flatMap(region => region.lines || []).find(value => value.id === item.lineId);
-    return { ...item, lineText: line?.text || item.lineText || '' };
+    return { ...item, quote: mentionQuote(item), lineText: line?.text || item.lineText || '' };
   }
   function makeSurface(id, title, tag) {
     const element = document.createElement(tag);
     element.id = id;
     element.hidden = true;
     element.setAttribute('aria-labelledby', `${id}-title`);
-    element.innerHTML = `<div class="viewer-dialog__header"><h2 id="${id}-title">${title}</h2><button type="button" class="review-btn" data-close-surface>Schließen</button></div><div class="registry-content"></div>`;
+    element.innerHTML = `<div class="viewer-dialog__header"><h2 id="${id}-title">${title}</h2><button type="button" class="review-btn" data-close-surface>Close</button></div><div class="registry-content"></div>`;
     document.body.append(element);
     return element;
   }
   function updateDraftButton() {
-    annotate.textContent = dirty.has(mentionDialog) || dirty.has(inlinePanel) ? 'Annotation fortsetzen' : 'Auswahl annotieren';
+    const pending = dirty.has(mentionDialog) || dirty.has(inlinePanel);
+    annotateLabel.textContent = pending ? 'Continue annotation' : 'Annotate';
+    annotate.title = pending ? 'Continue the unsaved annotation (Alt+A)' : 'Annotate the selected text (Alt+A)';
   }
   function closeSurface(element) {
     if (busy) return;
@@ -172,7 +171,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
   }
   function results() {
     const query = document.getElementById('registry-search').value;
-    document.getElementById('registry-results').innerHTML = matches(query, document.getElementById('registry-kind').value || null).map(entry => `<button type="button" class="review-btn" data-entry-id="${attr(entry.id)}">${esc(entryDescription(entry))} (${KIND_LABELS[entry.kind]})</button>`).join('') || '<p>Keine Einträge gefunden.</p>';
+    document.getElementById('registry-results').innerHTML = matches(query, document.getElementById('registry-kind').value || null).map(entry => `<button type="button" class="review-btn" data-entry-id="${attr(entry.id)}">${esc(entryDescription(entry))} (${KIND_LABELS[entry.kind]})</button>`).join('') || '<p>No entries found.</p>';
   }
   function entryDescription(entry) {
     return describeEntry(entry, state.entries);
@@ -184,11 +183,11 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
   function unresolved() {
     const mentions = state.mentions.filter(item => !item.entryId && item.kind !== 'date');
     document.getElementById('registry-unresolved').innerHTML =
-      '<details><summary>Nicht zugeordnete Fundstellen</summary>' + mentionLinks(mentions) + '</details>';
+      '<details><summary>Unassigned occurrences</summary>' + mentionLinks(mentions) + '</details>';
   }
   function parentOptions() {
     const value = form.elements.broaderId.value;
-    form.elements.broaderId.innerHTML = '<option value="">Kein Oberbegriff</option>' + state.entries.filter(entry => entry.kind === 'term' && entry.id !== selectedEntry?.id).map(entry => `<option value="${attr(entry.id)}">${esc(entryDescription(entry))}</option>`).join('');
+    form.elements.broaderId.innerHTML = '<option value="">No broader term</option>' + state.entries.filter(entry => entry.kind === 'term' && entry.id !== selectedEntry?.id).map(entry => `<option value="${attr(entry.id)}">${esc(entryDescription(entry))}</option>`).join('');
     form.elements.broaderId.value = value;
     document.getElementById('registry-parent-label').hidden = form.elements.kind.value !== 'term';
   }
@@ -199,7 +198,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
   function showEntry(entry) {
     if (!beforeOpen()) return;
     if (dirty.has(dialog)) {
-      message(dialog, 'Bitte den geöffneten Eintrag zuerst speichern oder Eingaben verwerfen.');
+      message(dialog, 'Please save the open entry or discard your input first.');
       return;
     }
     selectedEntry = entry;
@@ -214,7 +213,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     form.elements.broaderId.value = entry?.broaderId || '';
     const mentions = state.mentions.filter(item => entry && item.entryId === entry.id);
     document.getElementById('registry-mentions').innerHTML = entry
-      ? '<h3>Fundstellen</h3>' + (mentionLinks(mentions) || '<p>Keine Fundstellen zugeordnet.</p>')
+      ? '<h3>Occurrences</h3>' + (mentionLinks(mentions) || '<p>No occurrences assigned.</p>')
       : '';
     history();
   }
@@ -233,10 +232,10 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
       refreshRegistry();
       rerender();
       updateDraftButton();
-      message(target, 'Lokal gespeichert.');
+      message(target, 'Saved locally.');
       return true;
     } catch (error) {
-      message(target, `Nicht gespeichert. ${error.message}`);
+      message(target, `Not saved. ${error.message}`);
       return false;
     }
     finally {
@@ -253,7 +252,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     const entries = matches(mentionForm.elements.search.value, mentionForm.elements.kind.value);
     const selected = state.entries.find(entry => entry.id === chosen && entry.kind === mentionForm.elements.kind.value);
     if (selected && !entries.includes(selected)) entries.unshift(selected);
-    mentionForm.elements.entryId.innerHTML = '<option value="">Noch nicht zugeordnet</option>' + entries.map(entry => `<option value="${attr(entry.id)}">${esc(entryDescription(entry))}</option>`).join('');
+    mentionForm.elements.entryId.innerHTML = '<option value="">Not yet assigned</option>' + entries.map(entry => `<option value="${attr(entry.id)}">${esc(entryDescription(entry))}</option>`).join('');
     if (entries.some(entry => entry.id === chosen)) mentionForm.elements.entryId.value = chosen;
     entrySummary();
   }
@@ -274,17 +273,20 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     if (dirty.has(inlinePanel)) {
       inlinePanel.hidden = false;
       mentionForm.hidden = true;
-      message(inlinePanel, 'Bitte die Eingaben zuerst speichern oder verwerfen.');
+      message(inlinePanel, 'Please save or discard your input first.');
       return;
     }
     inlineEntry = entry;
     inlineForm.reset();
     inlineForm.elements.kind.value = entry?.kind || mentionForm.elements.kind.value;
-    inlineForm.elements.label.value = entry?.label || mention.quote;
+    // A word divided at the line end reads as one word; the editor adjusts
+    // the label where the break separates two words.
+    inlineForm.elements.label.value = entry?.label ||
+      [mention.quote, ...(mention.continuation || []).map(segment => segment.quote)].join('');
     inlineForm.elements.aliases.value = (entry?.aliases || []).join('\n');
     inlineForm.elements.note.value = entry?.note || '';
     inlineForm.elements.reviewer.value = mentionForm.elements.reviewer.value || reviewer();
-    inlineForm.elements.broaderId.innerHTML = '<option value="">Kein Oberbegriff</option>'
+    inlineForm.elements.broaderId.innerHTML = '<option value="">No broader term</option>'
       + state.entries.filter(item => item.kind === 'term' && item.id !== entry?.id)
         .map(item => `<option value="${attr(item.id)}">${esc(entryDescription(item))}</option>`).join('');
     inlineForm.elements.broaderId.value = entry?.broaderId || '';
@@ -335,14 +337,14 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     entrySummary();
     returnToMention();
     updateDraftButton();
-    message(mentionDialog, 'Registereintrag gespeichert. Die Fundstelle ist noch nicht gespeichert.');
+    message(mentionDialog, 'Register entry saved. The occurrence is not saved yet.');
   }
   function showMention(item, origin) {
     sourceRequest += 1;
     if (!beforeOpen() || busy) return;
     if (dirty.has(mentionDialog) || dirty.has(inlinePanel)) {
       open(mentionDialog, origin);
-      message(mentionDialog, 'Bitte die geöffnete Fundstelle zuerst speichern oder Eingaben verwerfen.');
+      message(mentionDialog, 'Please save the open occurrence or discard your input first.');
       return;
     }
     if (!item) return;
@@ -367,8 +369,16 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     entryOptions();
     document.getElementById('mention-remove').hidden = !item.id;
     mentionForm.querySelector('[type="submit"]').hidden = !!item.stale;
-    message(mentionDialog, item.stale ? 'Der Quellentext wurde geändert. Diese Fundstelle bleibt an ihrem alten Wortlaut verankert. Für eine neue Zuordnung Text erneut auswählen.' : '');
+    message(mentionDialog, item.stale ? 'The source text has changed. This occurrence stays anchored to its former wording. Select the text again for a new assignment.' : '');
+    mentionDialog.dataset.stale = String(!!item.stale);
     open(mentionDialog, origin);
+    // Opened from a mark, focus moves into the occurrence, so the next Tab
+    // does not walk the remaining marks first; Escape returns to the mark.
+    if (origin instanceof Element && origin.closest('[data-mention-id]')) {
+      Array.from(mentionForm.elements)
+        .find(control => !control.disabled && control.type !== 'hidden' && control.offsetParent !== null)
+        ?.focus({ preventScroll: true });
+    }
   }
   function dateFields() {
     const range = mentionForm.elements.dateMode.value === 'range';
@@ -376,6 +386,11 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     document.getElementById('mention-date-range').hidden = !range;
     workspace.reposition();
   }
+  /**
+   * The selected source passage as line-bound segments. A selection may run
+   * from one line into the following lines of the page, as a word divided at
+   * the line end does; every segment must still read exactly as saved.
+   */
   function readSelection() {
     const { doc, pageNr, viewMode } = context();
     if (!state || !local.enabled || !doc || viewMode !== 'synopsis') return null;
@@ -383,17 +398,40 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     if (!selection?.rangeCount || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0).cloneRange();
     const parent = node => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest('.transcription__line-text');
-    const lineEl = parent(range.startContainer);
-    if (!lineEl || lineEl !== parent(range.endContainer)) return null;
-    const lineId = lineEl.closest('[data-line-id]').dataset.lineId;
-    const line = doc.pages.find(page => page.pageNr === pageNr)?.regions.flatMap(region => region.lines || []).find(value => value.id === lineId);
-    const before = range.cloneRange();
-    before.selectNodeContents(lineEl);
-    before.setEnd(range.startContainer, range.startOffset);
-    const start = before.toString().length;
-    const end = start + range.toString().length;
-    if (!line || !range.toString().trim() || line.text.slice(start, end) !== range.toString()) return null;
-    return { range, lineText: line.text, docId: Number(doc.docId), pageNr, lineId, start, end, quote: range.toString() };
+    const first = parent(range.startContainer);
+    const last = parent(range.endContainer);
+    if (!first || !last) return null;
+    const texts = Array.from(document.querySelectorAll(
+      '#transcription-container .transcription__line[data-line-id] .transcription__line-text'));
+    const from = texts.indexOf(first);
+    const to = texts.indexOf(last);
+    if (from < 0 || to < from || to - from > MAX_CONTINUATION) return null;
+    const lines = doc.pages.find(page => page.pageNr === pageNr)?.regions.flatMap(region => region.lines || []) || [];
+    const offset = (textEl, container, position) => {
+      const before = document.createRange();
+      before.selectNodeContents(textEl);
+      before.setEnd(container, position);
+      return before.toString().length;
+    };
+    const segments = [];
+    for (let index = from; index <= to; index++) {
+      const textEl = texts[index];
+      const lineEl = textEl.closest('[data-line-id]');
+      const line = lines.find(value => value.id === lineEl.dataset.lineId);
+      if (!line || lineEl.classList.contains('transcription__line--excluded') ||
+        textEl.textContent !== line.text) return null;
+      const start = index === from ? offset(textEl, range.startContainer, range.startOffset) : 0;
+      const end = index === to ? offset(textEl, range.endContainer, range.endOffset) : line.text.length;
+      const quote = line.text.slice(start, end);
+      if (start >= end || !quote.trim()) return null;
+      segments.push({ lineId: line.id, start, end, quote, lineText: line.text });
+    }
+    const [head, ...rest] = segments;
+    return {
+      range, lineText: head.lineText, docId: Number(doc.docId), pageNr,
+      lineId: head.lineId, start: head.start, end: head.end, quote: head.quote,
+      ...(rest.length ? { continuation: rest } : {}),
+    };
   }
   function captureSelection({ focus = true } = {}) {
     if (!local.enabled || !state || !beforeOpen() || busy) return;
@@ -410,7 +448,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     if (!snapshot) return;
     selectionSnapshot = snapshot;
     sourceRequest += 1;
-    if (!workspace.open({ anchor: snapshot.range, origin: annotate, context: snapshot })) return;
+    if (!workspace.open({ anchor: snapshot.range, origin: annotate, context: { ...snapshot, quote: mentionQuote(snapshot) } })) return;
     selectionToolbar.hidden = false;
     mentionDialog.hidden = true;
     if (focus) selectionToolbar.querySelector('button').focus();
@@ -424,13 +462,15 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
       mentionAnchor = range;
       open(mentionDialog, annotate);
       mentionForm.hidden = true;
-      message(mentionDialog, 'Bitte zuerst die Textänderungen speichern.');
+      message(mentionDialog, 'Please save the text changes first.');
       return;
     }
     const textDigest = await digest(lineText);
+    const continuation = snapshot.continuation && await Promise.all(snapshot.continuation.map(
+      async ({ lineText: text, ...segment }) => ({ ...segment, textDigest: await digest(text) })));
     if (request !== sourceRequest) return;
     if (Number(context().doc?.docId) !== snapshot.docId || context().pageNr !== snapshot.pageNr) return;
-    showMention({ ...snapshot, textDigest, entryId: null, kind, note: '' }, range);
+    showMention({ ...snapshot, ...(continuation ? { continuation } : {}), textDigest, entryId: null, kind, note: '' }, range);
     dirty.add(mentionDialog);
     updateDraftButton();
     mentionForm.elements[kind === 'date' ? 'when' : 'search'].focus();
@@ -538,12 +578,12 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
     if (dirty.has(inlinePanel)) {
       inlinePanel.hidden = false;
       mentionForm.hidden = true;
-      message(inlinePanel, 'Bitte den Registereintrag zuerst speichern oder verwerfen.');
+      message(inlinePanel, 'Please save or discard the register entry first.');
       workspace.reposition();
       return;
     }
     if (context().hasDraft) {
-      message(mentionDialog, 'Bitte zuerst die Textänderungen speichern.');
+      message(mentionDialog, 'Please save the text changes first.');
       return;
     }
     const payload = {
@@ -595,7 +635,7 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
       if (dirty.size || busy) {
         const target = dirty.has(mentionDialog) || dirty.has(inlinePanel) ? mentionDialog : dialog;
         open(target, annotate);
-        message(target, 'Bitte die Eingaben zuerst speichern oder verwerfen.');
+        message(target, 'Please save or discard your input first.');
         return false;
       }
       workspace.hide({ restoreFocus: false });
@@ -625,6 +665,8 @@ export function createRegistryEditor(local, { context, rerender, workspace, befo
       if (item) {
         const anchor = Array.from(document.querySelectorAll('[data-mention-id]'))
           .find(mark => mark.dataset.mentionId === item.id);
+        // A link from the Index lands on the passage, not at the top of the page.
+        anchor?.scrollIntoView({ block: 'center' });
         showMention(item, anchor || button);
         const url = new URL(location);
         url.searchParams.delete('mention');
